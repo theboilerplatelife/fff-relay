@@ -1,0 +1,12 @@
+# How Netlify builds and serves the relay. "Import from Git" and the Deploy to Netlify button both
+# read this file, so a new site needs no build settings of its own.
+[build]
+  command = "npm run build"
+  publish = "relay/public"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "relay/netlify/functions"
+  node_bundler = "esbuild"

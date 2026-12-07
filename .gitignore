@@ -1,0 +1,13 @@
+node_modules/
+relay/dist/
+coverage/
+
+# What the relay stores when run with `npm start`, unless FFF_DATA_DIR says elsewhere
+fff-relay-data/
+
+# Netlify's local folder, and environment files that may hold settings
+.netlify/
+.env
+.env.*
+
+.DS_Store

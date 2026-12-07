@@ -1,0 +1,37 @@
+{
+  "name": "fff-relay",
+  "version": "1.0.0",
+  "description": "Relay server for Friends & Family Finder. Passes end-to-end encrypted messages between the phones in a group and cannot read them.",
+  "license": "Apache-2.0",
+  "homepage": "https://getfff.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theboilerplatelife/fff-relay.git"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "node relay/build.mjs",
+    "start": "node relay/dist/server.mjs",
+    "test": "jest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.12",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@scure/bip39": "2.4.0",
+    "@types/jest": "30.0.0",
+    "@types/node": "22.20.7",
+    "jest": "30.5.2",
+    "typescript": "6.0.3"
+  }
+}
