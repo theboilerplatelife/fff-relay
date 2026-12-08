@@ -3,11 +3,13 @@ import type { ErrorResponse } from '@domain/index'
 import { apiPath, authenticate, isRetired } from './auth'
 import type { RelayRequest } from './auth'
 import { RelayError, fail } from './errors'
+import { forwardWake, tidyForwarderIfDue } from './forward.handler'
 import { createGroup, deleteGroup, replaceRoster } from './groups.handler'
 import { joinGroup } from './join.handler'
 import { exchangePairKeys } from './pair-key.handler'
 import { exchangePhotos } from './photo.handler'
 import { setPushToken } from './push.handler'
+import type { Forwarder } from './push/forwarder'
 import type { PushSender } from './push/sender'
 import type { RelayStore } from './store'
 import { sync } from './sync.handler'
@@ -33,6 +35,11 @@ export interface RelayContext {
   readonly now: () => Date
   /** Sends wake-ups to members who asked for them. Absent or null, the relay wakes nobody. */
   readonly push?: PushSender | null
+  /**
+   * Forwards wake-ups for relays without push access of their own (`POST /v2/forward`). Absent
+   * or null, as on every relay but FFF's, the route does not exist.
+   */
+  readonly forwarder?: Forwarder | null
   /**
    * Runs `work` after the response has gone out, where the host allows it. Without it the
    * relay finishes the work before answering.
@@ -68,7 +75,14 @@ async function route(context: RelayContext, request: RelayRequest): Promise<unkn
     .split('/')
 
   if (method === 'GET' && resource === 'health' && id === undefined) {
-    return { ok: true, protocol: PROTOCOL_VERSION }
+    // A forwarder names the keys it opens tokens with, public ids only, so that whoever ships the
+    // app can check its built-in key against the one the deployed forwarder holds.
+    const keyIds = context.forwarder ? [...context.forwarder.keys.keys()] : null
+    return { ok: true, protocol: PROTOCOL_VERSION, ...(keyIds ? { forwarderKeys: keyIds } : {}) }
+  }
+  // Read with a limit of its own, far below a sync's, and signed by nobody.
+  if (method === 'POST' && resource === 'forward' && id === undefined) {
+    return forwardWake(context, request.body)
   }
   if (resource !== 'groups' || rest.length > 0) return fail(404, 'not_found', 'No such route')
 
@@ -107,6 +121,7 @@ async function route(context: RelayContext, request: RelayRequest): Promise<unkn
 export function createRelay(context: RelayContext): Relay {
   return async (request) => {
     try {
+      await tidyForwarderIfDue(context)
       return { status: 200, body: JSON.stringify(await route(context, request)) }
     } catch (error: unknown) {
       if (error instanceof RelayError) {

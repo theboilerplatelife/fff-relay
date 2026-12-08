@@ -12,6 +12,7 @@ import { createHttpRelay } from '@infrastructure/relay/http-relay.adapter'
 import type { RelayProvider } from '@infrastructure/relay/relay.provider'
 import { handleWebRequest } from '../entry/web'
 import { createRelay } from '../relay'
+import type { Forwarder } from '../push/forwarder'
 import type { PushSender } from '../push/sender'
 import type { Relay, RelayResponse } from '../relay'
 import type { RelayStore } from '../store'
@@ -45,6 +46,7 @@ export function createTestRelay(
   push: PushSender | null = null,
   defer?: (work: Promise<unknown>) => void,
   idleDays?: number,
+  forwarder: Forwarder | null = null,
 ) {
   const store: RelayStore = createMemoryStore()
   const clock = { now: new Date(START) }
@@ -53,6 +55,7 @@ export function createTestRelay(
     maxGroups,
     now: () => clock.now,
     push,
+    forwarder,
     ...(defer ? { defer } : {}),
     ...(idleDays === undefined ? {} : { idleDays }),
   })

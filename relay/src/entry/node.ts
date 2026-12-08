@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { pushSenderFromEnvironment } from '../push/config'
+import { forwarderFromEnvironment } from '../push/forwarder'
 import { fetchPost } from '../push/transport'
 import { DEFAULT_IDLE_DAYS } from '../idle'
 import { createRelay } from '../relay'
@@ -20,6 +21,7 @@ async function main(): Promise<void> {
     idleDays: setting(process.env['FFF_IDLE_DAYS'], DEFAULT_IDLE_DAYS),
     now: () => new Date(),
     push: pushSenderFromEnvironment(process.env, fetchPost),
+    forwarder: forwarderFromEnvironment(process.env, fetchPost),
     // The server keeps running after it answers, so the work simply carries on.
     defer: (work) => void work,
   })

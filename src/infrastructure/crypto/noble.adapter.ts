@@ -14,6 +14,7 @@ import {
 import { newPassphrase, openWithPassphrase, sealWithPassphrase } from './passphrase-box'
 import type { RandomBytes } from './random-bytes'
 import { hashText, inviteIdOf, memberIdOf, verifyHybrid, verifySigned } from './verify'
+import { sealWakeToken } from './wake-seal'
 
 const KEY_BYTES = 32
 const ID_BYTES = 16
@@ -46,5 +47,6 @@ export function createNobleCrypto(randomBytes: RandomBytes): CryptoProvider {
     sealWithKey: (plaintext, key, associated) =>
       sealWithKey(plaintext, key, associated, randomBytes),
     openWithKey,
+    sealWakeToken: (plaintext, forwarder) => sealWakeToken(plaintext, forwarder, randomBytes),
   }
 }

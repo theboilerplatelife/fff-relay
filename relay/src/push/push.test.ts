@@ -1,5 +1,5 @@
 import type { PushToken } from '@domain/index'
-import { pushSenderFromEnvironment } from './config'
+import { DEFAULT_WAKE_FORWARDER, pushSenderFromEnvironment } from './config'
 import { createExpoWake, wakeMessage } from './expo'
 import { withDeadline } from './sender'
 import type { HttpResponse } from './sender'
@@ -107,12 +107,11 @@ describe('withDeadline', () => {
 })
 
 describe('pushSenderFromEnvironment', () => {
-  it.each([
-    ['nothing set', {}],
-    ['an empty access token', { FFF_EXPO_ACCESS_TOKEN: '  ' }],
-  ])('%s → no sender', (_case, env) => {
-    expect(pushSenderFromEnvironment(env, network().post)).toBeNull()
-  })
+  const SEALED: PushToken = {
+    service: 'forwarded',
+    keyId: 'k'.repeat(22),
+    sealed: 'A'.repeat(1547),
+  }
 
   it('an access token → Expo offered, and sent with the token', async () => {
     const net = network()
@@ -120,5 +119,46 @@ describe('pushSenderFromEnvironment', () => {
     expect(sender?.services).toEqual(['expo'])
     expect(await sender?.wake(IOS)).toBe('sent')
     expect(net.calls[0]?.headers['authorization']).toBe('Bearer tok')
+  })
+
+  it('an access token and a sealed token kept from before → gone, sending nothing', async () => {
+    const net = network()
+    const sender = pushSenderFromEnvironment({ FFF_EXPO_ACCESS_TOKEN: 'tok' }, net.post)
+    expect(await sender?.wake(SEALED)).toBe('gone')
+    expect(net.calls).toEqual([])
+  })
+
+  it.each([
+    ['nothing set', {}],
+    ['an empty access token', { FFF_EXPO_ACCESS_TOKEN: '  ' }],
+    ['a blank forwarder', { FFF_WAKE_FORWARDER: ' ' }],
+  ])('%s → forwarding to FFF’s forwarder', async (_case, env) => {
+    const net = network({ status: 200, body: '{"outcome":"sent"}' })
+    const sender = pushSenderFromEnvironment(env, net.post)
+    expect(sender?.services).toEqual(['forwarded'])
+    expect(await sender?.wake(SEALED)).toBe('sent')
+    expect(net.calls[0]?.url).toBe(`${DEFAULT_WAKE_FORWARDER}/v2/forward`)
+  })
+
+  it('another forwarder named → forwarding there', async () => {
+    const net = network({ status: 200, body: '{"outcome":"sent"}' })
+    const env = { FFF_WAKE_FORWARDER: 'https://forwarder.example/' }
+    await pushSenderFromEnvironment(env, net.post)?.wake(SEALED)
+    expect(net.calls[0]?.url).toBe('https://forwarder.example/v2/forward')
+  })
+
+  it('forwarding and an Expo token kept from before → gone, sending nothing', async () => {
+    const net = network()
+    expect(await pushSenderFromEnvironment({}, net.post)?.wake(IOS)).toBe('gone')
+    expect(net.calls).toEqual([])
+  })
+
+  it.each([
+    ['off', { FFF_WAKE_FORWARDER: 'off' }],
+    ['OFF, among spaces', { FFF_WAKE_FORWARDER: ' OFF ' }],
+    ['a plain-HTTP address elsewhere', { FFF_WAKE_FORWARDER: 'http://forwarder.example' }],
+    ['not an address', { FFF_WAKE_FORWARDER: 'fff-relay.netlify.app' }],
+  ])('forwarding set to %s → no sender: no wake-ups', (_case, env) => {
+    expect(pushSenderFromEnvironment(env, network().post)).toBeNull()
   })
 })

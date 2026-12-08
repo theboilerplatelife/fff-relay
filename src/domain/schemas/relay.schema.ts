@@ -77,6 +77,13 @@ export const syncResponseSchema = z.object({
   inbox: z.array(inboxItemSchema),
   /** The push services this relay can wake phones through. Absent from a relay that wakes none. */
   push: z.array(pushServiceSchema).max(pushServiceSchema.options.length).optional(),
+  /**
+   * True from a relay without push access of its own that passes sealed push tokens on to FFF's
+   * forwarder (`forwardedPushTokenSchema`). Absent from one that does not, and from relays built
+   * before forwarding; builds of the app from before it ignore it, as they do any field they do
+   * not know.
+   */
+  forwards: z.boolean().optional(),
 })
 export type SyncResponse = z.infer<typeof syncResponseSchema>
 

@@ -5,7 +5,6 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { ml_kem768_x25519 } from '@noble/post-quantum/hybrid.js'
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import {
-  HYBRID_BYTES,
   HYBRID_SEAL_CONTEXT,
   KEY_LABEL,
   PAIR_BOX_CONTEXT,
@@ -24,6 +23,7 @@ import type {
 } from '@domain/index'
 import type { RandomBytes } from './random-bytes'
 import { utf8 } from './verify'
+import { joined, openFromXWing, sealToXWing } from './wake-seal'
 
 const SEED_BYTES = 32
 const ID_BYTES = 16
@@ -111,51 +111,24 @@ export function signHybrid(
   }
 }
 
-function joined(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
-  let offset = 0
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.length
-  }
-  return out
-}
-
-function boxKey(sharedSecret: Uint8Array): Uint8Array {
-  return hkdf(sha256, sharedSecret, undefined, utf8(HYBRID_SEAL_CONTEXT), SEED_BYTES)
-}
-
 /**
  * A box only the holder of `recipient`'s seed can open, and only by breaking both X25519 and
  * ML-KEM-768 can anyone else: X-Wing agrees a secret with the recipient's key, HKDF-SHA256 makes
- * it the box's key, and XChaCha20-Poly1305 seals. Layout: encapsulation ‖ nonce ‖ ciphertext.
+ * it the box's key, and XChaCha20-Poly1305 seals (`sealToXWing`, under `HYBRID_SEAL_CONTEXT`).
+ * Layout: encapsulation ‖ nonce ‖ ciphertext.
  */
 export function sealHybrid(
   plaintext: string,
   recipient: KeyBundle,
   randomBytes: RandomBytes,
 ): string {
-  const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(
-    decodeBase64Url(recipient.kem),
-    randomBytes(ml_kem768_x25519.lengths.msgRand ?? 2 * SEED_BYTES),
-  )
-  const nonce = randomBytes(NONCE_BYTES)
-  const sealed = xchacha20poly1305(boxKey(sharedSecret), nonce).encrypt(utf8(plaintext))
-  return encodeBase64Url(joined(cipherText, nonce, sealed))
+  return sealToXWing(plaintext, decodeBase64Url(recipient.kem), HYBRID_SEAL_CONTEXT, randomBytes)
 }
 
 /** What a box holds, or null if it was not sealed for this seed or was altered. */
 export function openHybrid(ciphertext: string, seed: string): string | null {
   try {
-    const bytes = decodeBase64Url(ciphertext)
-    const encapsulation = bytes.subarray(0, HYBRID_BYTES.xWingCipherText)
-    const nonce = bytes.subarray(
-      HYBRID_BYTES.xWingCipherText,
-      HYBRID_BYTES.xWingCipherText + NONCE_BYTES,
-    )
-    const body = bytes.subarray(HYBRID_BYTES.xWingCipherText + NONCE_BYTES)
-    const sharedSecret = ml_kem768_x25519.decapsulate(encapsulation, secretKeys(seed).kemSecret)
-    return new TextDecoder().decode(xchacha20poly1305(boxKey(sharedSecret), nonce).decrypt(body))
+    return openFromXWing(ciphertext, secretKeys(seed).kemSecret, HYBRID_SEAL_CONTEXT)
   } catch {
     return null
   }

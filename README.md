@@ -4,7 +4,7 @@ The server for [Friends & Family Finder](https://getfff.app) (FFF), a free locat
 
 FFF runs a relay that every group uses unless its owner picks another. This is the same relay, so you can run your own and use it with the FFF app from the App Store or Google Play. The code is published from the repository the app is built from, so the relay and the app share one definition of the protocol.
 
-One thing works differently on a relay you run: **it can't wake phones**, so place alerts can come late while FFF is closed. [Why](#no-wake-ups).
+One thing works differently on a relay you run: it can't wake phones itself, so **FFF's relay wakes them for it**. Your relay can't read the phones' push tokens, and FFF's relay sees a phone's push token and when it was woken, but never your group, its members, or what anyone shared. [How, and how to turn it off](#wake-ups).
 
 ## Deploy to Netlify
 
@@ -41,10 +41,11 @@ The server is chosen when a group is created. A group can't move to another rela
 
 Set these in Netlify under **Site configuration → Environment variables**, then deploy again (**Deploys → Trigger deploy**) for them to apply.
 
-| Variable         | Default | Meaning                                                                                                      |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `FFF_MAX_GROUPS` | `12`    | Most groups this relay will host. Beyond it, new groups are refused and existing ones keep working.          |
-| `FFF_IDLE_DAYS`  | `90`    | Days without any member's phone connecting before a group is deleted with everything held for it. `0`: never |
+| Variable             | Default                         | Meaning                                                                                                      |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `FFF_MAX_GROUPS`     | `12`                            | Most groups this relay will host. Beyond it, new groups are refused and existing ones keep working.          |
+| `FFF_IDLE_DAYS`      | `90`                            | Days without any member's phone connecting before a group is deleted with everything held for it. `0`: never |
+| `FFF_WAKE_FORWARDER` | `https://fff-relay.netlify.app` | Where wake-ups are forwarded ([Wake-ups](#wake-ups)). `off`: none, and alerts can come late                  |
 
 Data is kept in Netlify Blobs, in your site.
 
@@ -70,13 +71,20 @@ Watch this repository on GitHub to hear of updates.
 
 Never rename the site, and never move the relay to another address. The address is stored on every member's phone and inside every invite link, so a new one cuts every group on the relay off.
 
-## No wake-ups
+## Wake-ups
 
-Place alerts are worked out on each phone, from what it decrypts when it syncs. A phone whose app is closed syncs only now and then, so FFF's hosted relay wakes it when someone it can see reports a new location. A wake-up carries no name, place or location; it only lets the app sync and raise any alert itself.
+Place alerts are worked out on each phone, from what it decrypts when it syncs. A phone whose app is closed syncs only now and then, so the relay has it woken when someone it can see reports a new location. A wake-up carries no name, place or location; it only lets the app sync and raise any alert itself.
 
-Wake-ups go through [Expo's push service](https://docs.expo.dev/push-notifications/sending-notifications/) and the app's own Expo project, which holds the app's Apple and Google credentials. Only that project's access token can send them, and FFF keeps it to its own relay. A relay you run therefore can't wake FFF phones: alerts in its groups arrive when each phone next reports its location on its own, which can be a minute or more late while FFF is closed. The app says so on its **Places** screen. Everything else works the same.
+Wake-ups go through [Expo's push service](https://docs.expo.dev/push-notifications/sending-notifications/) and the app's own Expo project, which holds the app's Apple and Google credentials. Only that project's access token can send them, and FFF keeps it to its own relay. So a relay you run has FFF's relay send them for it. This is on unless you turn it off:
 
-The relay reads an access token from `FFF_EXPO_ACCESS_TOKEN`, but a token for any other Expo project can't wake FFF phones, so leave it unset. Without it the relay offers no wake-ups and refuses push tokens.
+- A phone with an alert on seals its push token, with whether it is an iPhone or an Android phone and the time, to the public key of FFF's **wake-up forwarder**, which is built into the app. Your relay stores only that sealed token: you can't read it.
+- When someone reports a new location, your relay sends `https://fff-relay.netlify.app/v2/forward` the sealed token of each phone to wake (each at most once a minute), and nothing else. The forwarder opens it and sends the same empty wake-up FFF's relay sends its own phones.
+- So for each wake-up, FFF (TBL Studios) sees the phone's push token, the platform, the time, and your relay's network address. It never learns the group, its members, who reported, or any name, place or location. It keeps no token: to wake a phone at most once a minute it keeps a keyed hash of the token for a day, and how many wake-ups it sent each day.
+- The forwarder sends at most 20,000 wake-ups a day for all relays together. Past that, phones sync on their own until midnight UTC, as they would without wake-ups. It refuses a token sealed more than 30 days ago, and your relay then forgets it until the phone sends a fresh one, which it does whenever FFF is opened and, with an alert on, from the background at least once a week.
+
+To turn forwarding off, set `FFF_WAKE_FORWARDER` to `off`. Your relay then offers no wake-ups and refuses push tokens. Alerts in its groups arrive when each phone next reports its location on its own, which can be a minute or more late while FFF is closed, and the app says so on its **Places** screen. Everything else works the same.
+
+The relay also reads an access token from `FFF_EXPO_ACCESS_TOKEN`, but a token for any other Expo project can't wake FFF phones, so leave it unset. With one set, the relay sends wake-ups through Expo itself and forwards none.
 
 ## What the relay stores
 
@@ -86,10 +94,10 @@ The relay reads an access token from `FFF_EXPO_ACCESS_TOKEN`, but a token for an
 | The owner's list of admins, if any | Yes — member ids only, and nothing about locks                   |
 | Admissions signed by invites       | Yes — public keys and ids only                                   |
 | Location, name, place, photo boxes | No — ciphertext, one copy per recipient                          |
-| Push tokens, when wake-ups are on  | Yes — none on a relay without wake-ups                           |
+| Push tokens, when wake-ups are on  | No — sealed for FFF's forwarder; none when forwarding is off     |
 | The last day a group was used      | Yes — a date and no time, written at most once a day per group   |
 
-Beside these the relay keeps a few times: when a group was made, when each stored box was written, and the last day a group was used. So it knows when each member's phone last sent something.
+Beside these the relay keeps a few times: when a group was made, when each stored box was written, when it last had a phone woken, and the last day a group was used. So it knows when each member's phone last sent something.
 
 A box is at most 20,480 characters, except a settings box (the group's places, names and locks), which may be 65,536 and is kept only from the group's owner and the admins the owner named. A request body is at most 2 MB: the settings of a full group, one box for each of twenty members, with a location and a profile for each.
 
@@ -99,7 +107,7 @@ The relay speaks protocol v2: member lists, lists of admins and admissions are s
 
 ## What you can see, as its operator
 
-The relay can't read anyone's name, picture, places or location. Like any server, it sees network addresses, when phones connect, how many members a group has and which keys exchange messages, and it reads the member list above. Whoever runs the relay, or takes it over, can tell when each member's phone last sent something. The relay does not log request contents or caller addresses, but Netlify, or whoever hosts it, may keep its own access logs. Keep your Netlify and GitHub accounts safe: whoever controls them controls the relay.
+The relay can't read anyone's name, picture, places or location, nor the push tokens phones give it to be woken. Like any server, it sees network addresses, when phones connect, how many members a group has and which keys exchange messages, and it reads the member list above. Whoever runs the relay, or takes it over, can tell when each member's phone last sent something. The relay does not log request contents or caller addresses, but Netlify, or whoever hosts it, may keep its own access logs. Keep your Netlify and GitHub accounts safe: whoever controls them controls the relay.
 
 The phones trust no relay, yours included: they check every signature and decrypt only what was sealed for them. [FFF's privacy policy](https://getfff.app/privacy) lists everything any relay and the other services can see.
 
@@ -113,12 +121,13 @@ npm run build
 PORT=8787 FFF_DATA_DIR=/var/lib/fff-relay npm start
 ```
 
-| Variable         | Default            | Meaning                                                                             |
-| ---------------- | ------------------ | ----------------------------------------------------------------------------------- |
-| `PORT`           | `8787`             | Port to listen on                                                                   |
-| `FFF_DATA_DIR`   | `./fff-relay-data` | Directory for stored data                                                           |
-| `FFF_MAX_GROUPS` | `100`              | Most groups this relay will host                                                    |
-| `FFF_IDLE_DAYS`  | `90`               | Days without any member's phone connecting before a group is deleted; `0` for never |
+| Variable             | Default                         | Meaning                                                                             |
+| -------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
+| `PORT`               | `8787`                          | Port to listen on                                                                   |
+| `FFF_DATA_DIR`       | `./fff-relay-data`              | Directory for stored data                                                           |
+| `FFF_MAX_GROUPS`     | `100`                           | Most groups this relay will host                                                    |
+| `FFF_IDLE_DAYS`      | `90`                            | Days without any member's phone connecting before a group is deleted; `0` for never |
+| `FFF_WAKE_FORWARDER` | `https://fff-relay.netlify.app` | Where wake-ups are forwarded; `off` for none                                        |
 
 Run one relay process to a data directory. A group's record is replaced only if it is still the one the request read, and the file store keeps that order inside its own process; two processes on the same directory would not know of each other's writes.
 
@@ -126,7 +135,7 @@ Put it behind HTTPS (a reverse proxy such as Caddy does this automatically). The
 
 ## API
 
-All routes are under `/v2`. Apart from `health`, every request names its member id (`x-fff-member`) and is signed with that member's Ed25519 key, which the relay finds in the group's member list, or for a new group or a join, in the member list or admission the request brings.
+All routes are under `/v2`. Apart from `health` and `forward`, every request names its member id (`x-fff-member`) and is signed with that member's Ed25519 key, which the relay finds in the group's member list, or for a new group or a join, in the member list or admission the request brings.
 
 | Route                        | Who     | Purpose                                                    |
 | ---------------------------- | ------- | ---------------------------------------------------------- |
@@ -136,6 +145,7 @@ All routes are under `/v2`. Apart from `health`, every request names its member 
 | `POST /groups/:id/join`      | invitee | Present an admission signed by an invite                   |
 | `POST /groups/:id/sync`      | member  | Publish boxes and collect boxes addressed to you           |
 | `PUT /groups/:id/push`       | member  | Set or clear where to wake your phone                      |
+| `POST /forward`              | a relay | Have a phone woken from its sealed push token (FFF's only) |
 | `POST /groups/:id/photos`    | member  | Set or remove your photo, and fetch the photos you ask for |
 | `POST /groups/:id/pair-keys` | member  | Send the pair keys you made, and fetch those sent to you   |
 | `DELETE /groups/:id`         | owner   | Delete the group and everything stored for it              |
@@ -152,6 +162,7 @@ npm run typecheck
 - `relay/` is the server: `relay/src/relay.ts` routes requests, `relay/src/entry/` holds the Netlify and Node entry points, and `relay/build.mjs` bundles them.
 - `src/domain/` is the protocol the app and the relay share: schemas, signing rules and who may see whom.
 - `src/infrastructure/crypto/verify.ts` checks signatures and fingerprints, with the [`@noble`](https://paulmillr.com/noble/) libraries.
+- `src/infrastructure/crypto/wake-seal.ts` seals a push token for the wake-up forwarder, as the app does, and opens it, as the forwarder does.
 - The rest of `src/infrastructure/` is the app's own crypto and relay client, which only the tests use, to play the phones' part.
 
 ## License

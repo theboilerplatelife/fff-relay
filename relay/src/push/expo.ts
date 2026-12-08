@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { PushToken } from '@domain/index'
+import { parseJson } from '@domain/index'
+import type { ExpoPushToken } from '@domain/index'
 import type { HttpPost, WakeOutcome } from './sender'
 
 const SEND_URL = 'https://exp.host/--/api/v2/push/send'
@@ -12,21 +13,13 @@ const ticketSchema = z.object({
 })
 const answerSchema = z.object({ data: z.array(ticketSchema).length(1) })
 
-function parseJson(body: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch {
-    return null
-  }
-}
-
 /**
  * The one message the relay ever sends: no title, no body, no sound, and data that says only
  * `wake`. An iPhone gets it as a background notification (`_contentAvailable`, which Apple
  * delivers at normal priority); an Android phone as a high-priority data message. Either way
  * nothing is shown: the app's background task runs and syncs.
  */
-export function wakeMessage(token: PushToken) {
+export function wakeMessage(token: ExpoPushToken) {
   return {
     to: token.token,
     data: { wake: '1' },
@@ -45,7 +38,7 @@ export function wakeMessage(token: PushToken) {
 export function createExpoWake(
   accessToken: string,
   post: HttpPost,
-): (token: PushToken) => Promise<WakeOutcome> {
+): (token: ExpoPushToken) => Promise<WakeOutcome> {
   const headers = {
     accept: 'application/json',
     'content-type': 'application/json',

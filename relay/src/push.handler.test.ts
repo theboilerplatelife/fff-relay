@@ -113,6 +113,19 @@ describe('relay → push tokens', () => {
     expect(synced).not.toHaveProperty('push')
   })
 
+  it('a token sealed for the forwarder, on a relay that holds push access → refused', async () => {
+    const sealed = { service: 'forwarded', keyId: 'k'.repeat(22), sealed: 'A'.repeat(1547) }
+    const response = await test.raw(
+      bob,
+      'PUT',
+      `/v2/groups/${groupId}/push`,
+      JSON.stringify({ token: sealed }),
+    )
+    expect(response.status).toBe(400)
+    expect(JSON.parse(response.body)).toMatchObject({ error: /cannot wake/ })
+    expect(await test.store.list('push/')).toEqual([])
+  })
+
   it('sync → tells the phone which push services this relay can wake it through', async () => {
     const synced = await test.connect(bob).sync(groupId, { have: null, put: [], drop: [] })
     expect(synced.push).toEqual(['expo'])

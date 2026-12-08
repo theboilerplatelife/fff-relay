@@ -1,5 +1,12 @@
 import { LOCATION_RETENTION_HOURS, syncRequestSchema } from '@domain/index'
-import type { GroupId, InboxItem, MemberId, MessageKind, SyncResponse } from '@domain/index'
+import type {
+  GroupId,
+  InboxItem,
+  MemberId,
+  MessageKind,
+  PushService,
+  SyncResponse,
+} from '@domain/index'
 import { provenAmong } from './auth'
 import type { Caller } from './auth'
 import { fail } from './errors'
@@ -107,11 +114,15 @@ export async function sync(
     else await waking
   }
 
+  // A relay that holds push access lists the services it sends through; one that forwards says
+  // so on its own, since a build that met `forwarded` in that list would refuse the whole answer.
   const services = context.push?.services ?? []
+  const direct = services.filter((service): service is PushService => service !== 'forwarded')
   return {
     have: verified.tag,
     group: request.data.have === verified.tag ? null : stateOf(record),
     inbox: loaded.flatMap((entry) => boxesFor(callerId, entry.memberId, entry.outbox)),
-    ...(services.length > 0 ? { push: [...services] } : {}),
+    ...(direct.length > 0 ? { push: direct } : {}),
+    ...(services.includes('forwarded') ? { forwards: true } : {}),
   }
 }

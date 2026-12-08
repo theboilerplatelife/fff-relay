@@ -5,7 +5,11 @@ import type { RelayStore } from './store'
 
 const PUSH_PREFIX = 'push/'
 
-/** Where a member asked to be woken, and when they last were. */
+/**
+ * Where a member asked to be woken, and when they last were: their Expo push token, or that token
+ * sealed for FFF's forwarder, which this relay cannot read. Records kept before forwarding hold
+ * the first, and read as they did.
+ */
 const pushRecordSchema = z.object({
   token: pushTokenSchema,
   wokenAt: timestampSchema.nullable(),

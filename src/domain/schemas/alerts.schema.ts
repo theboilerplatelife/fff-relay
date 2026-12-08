@@ -50,6 +50,18 @@ export const alertStateSchema = z.object({
   wake: z.literal(true).optional(),
   /** The places' shapes as last judged against. Absent until then, and on earlier builds. */
   shapes: z.array(placeShapeSchema).max(MAX_GEOFENCES).optional(),
+  /**
+   * When this phone last gave its relay its push token sealed for FFF's wake-up forwarder: a time
+   * and nothing else, so that it seals it again before the forwarder stops taking it
+   * (`WAKE_TOKEN_RESEAL_MS`). Absent on a relay that does not forward, and on earlier builds.
+   */
+  pushSealedAt: timestampSchema.optional(),
+  /**
+   * When this phone last set out to seal that token again from the background, so a try that
+   * could not be made is made again only an hour later (`WAKE_TOKEN_RESEAL_RETRY_MS`). Dropped
+   * once a token is given.
+   */
+  pushResealTriedAt: timestampSchema.optional(),
 })
 export type AlertState = z.infer<typeof alertStateSchema>
 

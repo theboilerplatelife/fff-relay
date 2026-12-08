@@ -5,6 +5,7 @@ import type {
   Signed,
   SigningContext,
   SigningKeys,
+  WakeForwardingKey,
 } from '@domain/index'
 
 /**
@@ -63,4 +64,10 @@ export interface CryptoProvider {
   sealWithKey(plaintext: string, key: string, associated: string): string
   /** Returns null if the key, the box or `associated` differ from the sealing. */
   openWithKey(ciphertext: string, key: string, associated: string): string | null
+  /**
+   * A push token (`WakeToken`, as JSON) sealed with X-Wing so that only FFF's wake-up forwarder,
+   * which holds the secret key for `forwarder`, can open it: what a relay without push access of
+   * its own is given to have the phone woken.
+   */
+  sealWakeToken(plaintext: string, forwarder: WakeForwardingKey): string
 }
