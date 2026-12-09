@@ -59,7 +59,7 @@ export function resolveMembers(
 
 /** Deny by default: a viewer sees a member only when the roster grants it. */
 export function canView(
-  members: readonly RosterMember[],
+  members: readonly Pick<RosterMember, 'id' | 'canSee'>[],
   viewerId: MemberId,
   subjectId: MemberId,
 ): boolean {
@@ -71,7 +71,7 @@ export function canView(
 
 /** The other members allowed to see `subjectId` — the recipients of their location. */
 export function viewersOf(
-  members: readonly RosterMember[],
+  members: readonly Pick<RosterMember, 'id' | 'canSee'>[],
   subjectId: MemberId,
 ): readonly MemberId[] {
   return members

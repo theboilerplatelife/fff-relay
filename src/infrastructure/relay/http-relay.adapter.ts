@@ -10,6 +10,7 @@ import {
   photoResponseSchema,
   requestSigningPayload,
   syncResponseSchema,
+  trailResponseSchema,
 } from '@domain/index'
 import type { CryptoProvider } from '../crypto/crypto.provider'
 import { RelayRequestError } from './relay.error'
@@ -98,5 +99,7 @@ export function createHttpRelay(options: HttpRelayOptions): RelayProvider {
       call('POST', `/groups/${groupId}/photos`, photoResponseSchema, request),
     pairKeys: (groupId, request) =>
       call('POST', `/groups/${groupId}/pair-keys`, pairKeyResponseSchema, request),
+    trails: (groupId, request) =>
+      call('POST', `/groups/${groupId}/trails`, trailResponseSchema, request),
   }
 }

@@ -56,9 +56,17 @@ export const PLACE_EXIT_MARGIN_METERS = 30
 export const VISIT_RETENTION_DAYS = 7
 /**
  * How long a change must hold, inside a place or out of it, before it counts as an arrival or a
- * departure: driving past a place, or one stray fix, is not a visit.
+ * departure: driving past a place, or one stray fix, is not a visit. An arrival the phone's own
+ * watch over the place's edge saw waits as long; a departure it saw counts at once.
  */
 export const VISIT_CONFIRM_MS = 3 * 60 * 1000
+/**
+ * How long a phone watching a place waits, after it first sees someone outside whose arrival it
+ * saw and nothing since, for their phone's word on whether they stayed. A departure their phone
+ * saw by its locations is told only once it has held for `VISIT_CONFIRM_MS`, so the word can come
+ * minutes after the location that showed them gone; twice that is room for it.
+ */
+export const ARRIVAL_WORD_WAIT_MS = 2 * VISIT_CONFIRM_MS
 /**
  * How long a phone can go without a location before a change seen next is no longer dated as if it
  * had just happened. A phone that shares takes one about once a minute; the phone's own power
@@ -68,6 +76,13 @@ export const VISIT_CONFIRM_MS = 3 * 60 * 1000
  * after the last time the phone was seen inside, an arrival by the first time it was seen there.
  */
 export const VISIT_GAP_MS = 10 * 60 * 1000
+/**
+ * How long after it begins to watch the edges of the group's places the phone may still be
+ * settling: telling where it stands in each, perhaps in one moment and out the next while its
+ * first locations sharpen. A change it tells within this must hold, as one a location shows does
+ * (`VISIT_CONFIRM_MS`), before it is a visit.
+ */
+export const WATCH_SETTLE_MS = 2 * 60 * 1000
 /** The most visits a phone keeps for one person: more than a busy week at every place. */
 export const MAX_KEPT_VISITS = 500
 /** How far back the visits go that a member's location message tells the people who may see them. */
@@ -82,11 +97,24 @@ export const MAX_SEEN_VISITS = 150
  */
 export const RECENT_MOVE_MS = 60 * 60 * 1000
 /**
+ * How long a call ("I'm OK", "I need help") rides with its sender's location after the tap, so a
+ * phone that syncs late still reads it: the same hour as `RECENT_MOVE_MS`.
+ */
+export const CALL_CARRY_MS = 60 * 60 * 1000
+/**
  * How long every location message is when it is sealed, in bytes, whatever it says: one with a
  * day of visits and one with none look the same to the relay. The longest there can be comes to
- * 1,209 bytes, and `padding.test.ts` holds it to this.
+ * 1,258 bytes, and `padding.test.ts` holds it to this.
  */
 export const LOCATION_BOX_BYTES = 1_408
+
+/** At or below this, and not charging, a battery is low: shown in red, and a low-battery alert. */
+export const LOW_BATTERY_PERCENT = 15
+/** A report at or above this ends a low battery, so the next low one is told again. */
+export const LOW_BATTERY_CLEAR_PERCENT = 20
+/** After how many hours with nothing from someone's phone a gone-quiet alert may be set to show. */
+export const QUIET_HOURS = [1, 4, 12] as const
+export const DEFAULT_QUIET_HOURS = 4
 
 export const INVITE_TTL_HOURS = 48
 export const MAX_PENDING_INVITES = 10
@@ -117,8 +145,8 @@ export const PHOTO_RETRY_MS = 5 * 60 * 1000
  * longest is a profile, which carries the admission its member joined with: the invite's two
  * signing keys and the member's three public keys, signed with both signatures, about 11,800
  * characters. Sealed with a pair key, which adds 40 bytes to every box (a 24-byte nonce and a
- * 16-byte tag) and no signature, the longest profile comes to 16,727 characters, and
- * `box-size.test.ts` holds it to this. A photo comes to 8,915, a location to 1,931
+ * 16-byte tag) and no signature, the longest profile, with eight features, comes to 17,032
+ * characters, and `box-size.test.ts` holds it to this. A photo comes to 8,915, a location to 1,931
  * (`LOCATION_BOX_BYTES`). The limit stays where boxes sealed with X-Wing, 1,160 bytes more each,
  * set it.
  */
@@ -164,52 +192,3 @@ export const MAX_HELD_PAIR_KEYS = 2
  * characters of base64url, the same for every one, and `box-size.test.ts` holds it to this.
  */
 export const MAX_PAIR_KEY_CIPHERTEXT_LENGTH = 8_192
-
-/**
- * The soonest the relay wakes the same phone again, however often members report: at most sixty
- * wake-ups an hour. A report inside the interval wakes nobody and is not retried, so what it
- * brought is seen at the next wake-up, or when the phone next syncs on its own.
- */
-export const WAKE_MIN_INTERVAL_MS = 60 * 1000
-
-/**
- * The longest push token sealed for the forwarder. The longest Expo push token there can be, with
- * the platform and the time it was sealed, is 218 bytes of JSON; X-Wing, a nonce and a tag add
- * 1,160 (`HYBRID_BYTES.sealedWakeTokenOverhead`), 1,378 bytes in all: 1,838 characters of
- * base64url, which `wake-seal.test.ts` holds to this.
- */
-export const MAX_SEALED_WAKE_TOKEN_LENGTH = 2_048
-/**
- * How long the forwarder takes a sealed push token after the phone sealed it. A phone with an
- * alert on seals it again each time it tells its relay where to wake it: when the app opens, when
- * an alert is switched, and from the background once the one it gave is `WAKE_TOKEN_RESEAL_MS`
- * old. So one older than this belongs to a phone that has neither been opened, nor woken, nor
- * reported its location for weeks.
- */
-export const WAKE_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
-/**
- * How old the sealed push token a phone gave its relay may get before the phone, woken or
- * reporting in the background, seals it again: a week, well inside `WAKE_TOKEN_MAX_AGE_MS`, so a
- * phone whose app is never opened keeps being woken.
- */
-export const WAKE_TOKEN_RESEAL_MS = 7 * 24 * 60 * 60 * 1000
-/**
- * How soon a phone tries again to seal its push token from the background, after a try that could
- * not give one (no token to be had just then, or the relay not answering): an hour, so a phone
- * that cannot get a token does not ask for one at every background run.
- */
-export const WAKE_TOKEN_RESEAL_RETRY_MS = 60 * 60 * 1000
-/** How far ahead of the forwarder's clock a sealed token may be dated, for a phone's clock. */
-export const WAKE_TOKEN_MAX_AHEAD_MS = 60 * 60 * 1000
-/**
- * The most wake-ups the forwarder sends in a day (UTC), for every relay together, unless it is set
- * another (`FFF_WAKE_FORWARD_DAILY_CAP`). Beyond it, it answers that a wake-up failed until
- * midnight UTC, and phones sync on their own as they do on a relay that wakes none.
- */
-export const DEFAULT_FORWARDED_WAKES_PER_DAY = 20_000
-/**
- * How long the forwarder keeps what it notes of one wake-up, a keyed hash of the push token and
- * when it woke that phone: a day after the wake-up, removed within the hour after that. It needs
- * only the last `WAKE_MIN_INTERVAL_MS` of them, but removes them an hour's worth at a time.
- */
-export const FORWARD_TAG_RETENTION_MS = 24 * 60 * 60 * 1000

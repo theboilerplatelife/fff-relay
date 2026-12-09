@@ -23,8 +23,8 @@ export const placeVisitSchema = z.object({
   icon: geofenceSchema.shape.icon,
   kind: z.enum(['arrived', 'left']),
   /**
-   * When the change was first seen, or when the phone crossed the place's edge; a change seen in a
-   * location counts once it has held for `VISIT_CONFIRM_MS`.
+   * When the change was first seen, or when the phone crossed the place's edge. A change seen in a
+   * location, and an arrival seen as a crossing, count once they have held for `VISIT_CONFIRM_MS`.
    */
   at: timestampSchema,
   /** Set where `at` is not when it happened, but a time it happened after or by. Came later. */
@@ -52,8 +52,9 @@ export const visitTrackSchema = z.object({
   /** Inside or not, once that has held; absent until the first answer has. */
   inside: z.boolean().optional(),
   /**
-   * A change seen but not yet held long enough to count: which way, and since when. Seen first
-   * after a while with no location, it carries the time its visit is to have (`VISIT_GAP_MS`).
+   * A change seen but not yet held long enough to count, from a location or an arrival the phone
+   * saw as it crossed the edge: which way, and since when. Seen first after a while with no
+   * location, it carries the time its visit is to have (`VISIT_GAP_MS`).
    */
   pending: z
     .object({ inside: z.boolean(), since: timestampSchema, dated: visitDatingSchema.optional() })
@@ -82,12 +83,18 @@ export const watchedPlaceSchema = z.object({
 export type WatchedPlace = z.infer<typeof watchedPlaceSchema>
 
 /**
- * The phone telling FFF it crossed the edge of a place it watches, in or out. It says nothing of
- * when: it tells at once, and is dated when it does.
+ * The phone telling FFF it crossed the edge of a place it watches, in or out. An iPhone tells at
+ * once and says nothing of when, so the crossing is dated when it is told. Android says when it
+ * saw it, since the app may run only later, and since when it has watched the place's edge: it
+ * tells where things stand each time it begins.
  */
 export const placeCrossingSchema = z.object({
   place: watchedPlaceSchema,
   inside: z.boolean(),
+  /** When the phone saw it cross, by the location that showed it. */
+  crossedAt: timestampSchema.optional(),
+  /** When the phone last began to watch the place's edge, before it told this. */
+  watchedSince: timestampSchema.optional(),
 })
 export type PlaceCrossing = z.infer<typeof placeCrossingSchema>
 

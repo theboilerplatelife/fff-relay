@@ -52,6 +52,15 @@ const report = (from: Device, to: readonly Device[], kind = 'location' as const)
     drop: [],
   })
 
+/** The same, as the phone's background location task sends it: it says that it is a report. */
+const background = (from: Device, to: readonly Device[], kind = 'location' as const) =>
+  test.connect(from).sync(groupId, {
+    have: null,
+    put: [{ kind, boxes: to.map((d) => ({ to: d.id, keyId: KEY_ID, ciphertext: `for-${d.id}` })) }],
+    drop: [],
+    reporting: true,
+  })
+
 beforeEach(async () => {
   push = fakeSender()
   test = createTestRelay(5, push)
@@ -176,6 +185,95 @@ describe('relay → wake-ups', () => {
     test.advanceMinutes(0.5)
     await report(carol, [bob])
     expect(push.woken).toHaveLength(2)
+  })
+
+  it('a member whose phone reported from the background lately → left asleep, it is syncing as it is', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin])
+
+    // Two report intervals: a phone reporting once a minute is always inside them.
+    test.advanceMinutes(1)
+    await report(admin, [bob])
+    test.advanceMinutes(0.9)
+    await report(admin, [bob])
+    expect(push.woken).toEqual([])
+  })
+
+  it('a member who put a location with the app open, or when woken → woken: nothing shows their phone will sync again unasked', async () => {
+    await register(bob, FCM)
+    await report(bob, [admin])
+
+    test.advanceMinutes(0.5)
+    await report(admin, [bob])
+    expect(push.woken).toEqual([FCM])
+  })
+
+  it('a phone reporting from the background that also puts a location with the app open → still left asleep', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin])
+    test.advanceMinutes(0.5)
+    await report(bob, [admin])
+
+    await report(admin, [bob])
+    expect(push.woken).toEqual([])
+    expect(JSON.parse((await test.store.get(`outbox/${groupId}/${bob.id}`)) ?? '{}')).toMatchObject(
+      {
+        location: {
+          reportedAt: new Date(Date.parse(test.now().toISOString()) - 30_000).toISOString(),
+        },
+      },
+    )
+  })
+
+  it('a background report, then only locations put with the app open → when it reported is not kept past the two minutes it matters for', async () => {
+    await background(bob, [admin])
+    const stored = async () =>
+      JSON.parse((await test.store.get(`outbox/${groupId}/${bob.id}`)) ?? '{}').location
+
+    test.advanceMinutes(1)
+    await report(bob, [admin])
+    expect(await stored()).toHaveProperty('reportedAt')
+
+    test.advanceMinutes(2)
+    await report(bob, [admin])
+    expect(await stored()).not.toHaveProperty('reportedAt')
+  })
+
+  it('a member whose background reports stopped → woken from the first report after two intervals', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin])
+
+    test.advanceMinutes(2)
+    await report(admin, [bob])
+    expect(push.woken).toEqual([FCM])
+  })
+
+  it('a member who dropped their location, as when paused → woken, and when they reported is forgotten', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin])
+    await test.connect(bob).sync(groupId, { have: null, put: [], drop: ['location'] })
+    await report(bob, [admin])
+
+    await report(admin, [bob])
+    expect(push.woken).toEqual([FCM])
+  })
+
+  it('a sync that says it reports but puts only a name → noted with nothing, and the member is woken', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin], 'profile' as 'location')
+
+    await report(admin, [bob])
+    expect(push.woken).toEqual([FCM])
+    expect(await test.store.get(`outbox/${groupId}/${bob.id}`)).not.toContain('reportedAt')
+  })
+
+  it('a report dated after now, from a host whose clock went back → does not keep the phone asleep', async () => {
+    await register(bob, FCM)
+    await background(bob, [admin])
+
+    test.advanceMinutes(-5)
+    await report(admin, [bob])
+    expect(push.woken).toEqual([FCM])
   })
 
   it('setting the same token again → does not reset the interval', async () => {

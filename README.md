@@ -1,6 +1,6 @@
 # FFF relay
 
-The server for [Friends & Family Finder](https://getfff.app) (FFF), a free location sharing app for families and friends. It passes end-to-end encrypted messages between the phones in a group and cannot read them.
+The server for [Family & Friends Finder](https://getfff.app) (FFF), a free location sharing app for families and friends. It passes end-to-end encrypted messages between the phones in a group and cannot read them.
 
 FFF runs a relay that every group uses unless its owner picks another. This is the same relay, so you can run your own and use it with the FFF app from the App Store or Google Play. The code is published from the repository the app is built from, so the relay and the app share one definition of the protocol.
 
@@ -73,12 +73,12 @@ Never rename the site, and never move the relay to another address. The address 
 
 ## Wake-ups
 
-Place alerts are worked out on each phone, from what it decrypts when it syncs. A phone whose app is closed syncs only now and then, so the relay has it woken when someone it can see reports a new location. A wake-up carries no name, place or location; it only lets the app sync and raise any alert itself.
+Place alerts are worked out on each phone, from what it decrypts when it syncs. A phone whose app is closed syncs only now and then, so the relay has it woken when someone it can see reports a new location. A phone that reported from its background location task in the last two minutes is left asleep: it is syncing by itself, about once a minute, and a wake-up would bring it nothing. The app says in such a sync that it is one, and your relay keeps when the last one came with that phone's location. A wake-up carries no name, place or location; it only lets the app sync and raise any alert itself.
 
 Wake-ups go through [Expo's push service](https://docs.expo.dev/push-notifications/sending-notifications/) and the app's own Expo project, which holds the app's Apple and Google credentials. Only that project's access token can send them, and FFF keeps it to its own relay. So a relay you run has FFF's relay send them for it. This is on unless you turn it off:
 
 - A phone with an alert on seals its push token, with whether it is an iPhone or an Android phone and the time, to the public key of FFF's **wake-up forwarder**, which is built into the app. Your relay stores only that sealed token: you can't read it.
-- When someone reports a new location, your relay sends `https://fff-relay.netlify.app/v2/forward` the sealed token of each phone to wake (each at most once a minute), and nothing else. The forwarder opens it and sends the same empty wake-up FFF's relay sends its own phones.
+- When someone reports a new location, your relay sends `https://fff-relay.netlify.app/v2/forward` the sealed token of each phone to wake (each at most once a minute, and none that reported from the background in the last two), and nothing else. The forwarder opens it and sends the same empty wake-up FFF's relay sends its own phones.
 - So for each wake-up, FFF (TBL Studios) sees the phone's push token, the platform, the time, and your relay's network address. It never learns the group, its members, who reported, or any name, place or location. It keeps no token: to wake a phone at most once a minute it keeps a keyed hash of the token for a day, and how many wake-ups it sent each day.
 - The forwarder sends at most 20,000 wake-ups a day for all relays together. Past that, phones sync on their own until midnight UTC, as they would without wake-ups. It refuses a token sealed more than 30 days ago, and your relay then forgets it until the phone sends a fresh one, which it does whenever FFF is opened and, with an alert on, from the background at least once a week.
 
@@ -88,20 +88,20 @@ The relay also reads an access token from `FFF_EXPO_ACCESS_TOKEN`, but a token f
 
 ## What the relay stores
 
-| Stored                             | Readable by the relay?                                           |
-| ---------------------------------- | ---------------------------------------------------------------- |
-| Member list signed by an admin     | Yes — member ids, their public keys, and invite ids and expiries |
-| The owner's list of admins, if any | Yes — member ids only, and nothing about locks                   |
-| Admissions signed by invites       | Yes — public keys and ids only                                   |
-| Location, name, place, photo boxes | No — ciphertext, one copy per recipient                          |
-| Push tokens, when wake-ups are on  | No — sealed for FFF's forwarder; none when forwarding is off     |
-| The last day a group was used      | Yes — a date and no time, written at most once a day per group   |
+| Stored                                    | Readable by the relay?                                           |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| Member list signed by an admin            | Yes — member ids, their public keys, and invite ids and expiries |
+| The owner's list of admins, if any        | Yes — member ids only, and nothing about locks                   |
+| Admissions signed by invites              | Yes — public keys and ids only                                   |
+| Location, route, name, place, photo boxes | No — ciphertext, one copy per recipient                          |
+| Push tokens, when wake-ups are on         | No — sealed for FFF's forwarder; none when forwarding is off     |
+| The last day a group was used             | Yes — a date and no time, written at most once a day per group   |
 
 Beside these the relay keeps a few times: when a group was made, when each stored box was written, when it last had a phone woken, and the last day a group was used. So it knows when each member's phone last sent something.
 
 A box is at most 20,480 characters, except a settings box (the group's places, names and locks), which may be 65,536 and is kept only from the group's owner and the admins the owner named. A request body is at most 2 MB: the settings of a full group, one box for each of twenty members, with a location and a profile for each.
 
-Each member's latest location box is deleted 24 hours after it was written. A member's photo box stays until they replace or remove it, leave or are removed, or the group is deleted. A group that no member's phone has connected to for `FFF_IDLE_DAYS` days is deleted with everything held for it. The relay looks for such groups at most once a day, when a phone connects or a new group is asked for.
+Each member's latest location box is deleted 24 hours after it was written. A member's route box (where they went over the last day) is handed only to members their latest location box is sealed for, and only for 24 hours after it was written; it is deleted when they replace or remove it, when their location is removed (they paused) or expires, when they leave or are removed, or when the group is deleted. A member's photo box stays until they replace or remove it, leave or are removed, or the group is deleted. A group that no member's phone has connected to for `FFF_IDLE_DAYS` days is deleted with everything held for it. The relay looks for such groups at most once a day, when a phone connects or a new group is asked for.
 
 The relay speaks protocol v2: member lists, lists of admins and admissions are signed with Ed25519 and ML-DSA-65 together, and a member is named by the SHA-256 fingerprint of their keys. Each phone seals what it sends for each other member with a key of their own, exchanged through the relay with X-Wing (X25519 with ML-KEM-768). A request to `/v1`, from an app on protocol v1, is answered `410` with the code `update_required`.
 
@@ -137,18 +137,19 @@ Put it behind HTTPS (a reverse proxy such as Caddy does this automatically). The
 
 All routes are under `/v2`. Apart from `health` and `forward`, every request names its member id (`x-fff-member`) and is signed with that member's Ed25519 key, which the relay finds in the group's member list, or for a new group or a join, in the member list or admission the request brings.
 
-| Route                        | Who     | Purpose                                                    |
-| ---------------------------- | ------- | ---------------------------------------------------------- |
-| `GET /health`                | anyone  | Confirms this is a relay and its protocol                  |
-| `POST /groups`               | owner   | Create a group from its first signed roster                |
-| `PUT /groups/:id/roster`     | admin   | Replace the roster with a newer one the caller signed      |
-| `POST /groups/:id/join`      | invitee | Present an admission signed by an invite                   |
-| `POST /groups/:id/sync`      | member  | Publish boxes and collect boxes addressed to you           |
-| `PUT /groups/:id/push`       | member  | Set or clear where to wake your phone                      |
-| `POST /forward`              | a relay | Have a phone woken from its sealed push token (FFF's only) |
-| `POST /groups/:id/photos`    | member  | Set or remove your photo, and fetch the photos you ask for |
-| `POST /groups/:id/pair-keys` | member  | Send the pair keys you made, and fetch those sent to you   |
-| `DELETE /groups/:id`         | owner   | Delete the group and everything stored for it              |
+| Route                        | Who     | Purpose                                                                    |
+| ---------------------------- | ------- | -------------------------------------------------------------------------- |
+| `GET /health`                | anyone  | Confirms this is a relay and its protocol                                  |
+| `POST /groups`               | owner   | Create a group from its first signed roster                                |
+| `PUT /groups/:id/roster`     | admin   | Replace the roster with a newer one the caller signed                      |
+| `POST /groups/:id/join`      | invitee | Present an admission signed by an invite                                   |
+| `POST /groups/:id/sync`      | member  | Publish boxes and collect boxes addressed to you                           |
+| `PUT /groups/:id/push`       | member  | Set or clear where to wake your phone                                      |
+| `POST /forward`              | a relay | Have a phone woken from its sealed push token (FFF's only)                 |
+| `POST /groups/:id/photos`    | member  | Set or remove your photo, and fetch the photos you ask for                 |
+| `POST /groups/:id/pair-keys` | member  | Send the pair keys you made, and fetch those sent to you                   |
+| `POST /groups/:id/trails`    | member  | Set or remove your route of the last day, and fetch the routes you ask for |
+| `DELETE /groups/:id`         | owner   | Delete the group and everything stored for it                              |
 
 ## Development
 

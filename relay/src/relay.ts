@@ -13,6 +13,7 @@ import type { Forwarder } from './push/forwarder'
 import type { PushSender } from './push/sender'
 import type { RelayStore } from './store'
 import { sync } from './sync.handler'
+import { exchangeTrails } from './trail.handler'
 
 /**
  * The longest request body the relay reads. The largest is a sync from an admin of a full group
@@ -106,6 +107,9 @@ async function route(context: RelayContext, request: RelayRequest): Promise<unkn
   }
   if (method === 'POST' && action === 'pair-keys') {
     return exchangePairKeys(context, caller, groupId.data, body)
+  }
+  if (method === 'POST' && action === 'trails') {
+    return exchangeTrails(context, caller, groupId.data, body)
   }
   if (method === 'PUT' && action === 'push') {
     return setPushToken(context, caller, groupId.data, body)

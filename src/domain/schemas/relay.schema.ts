@@ -6,6 +6,7 @@ import {
   MAX_PAIR_KEY_CIPHERTEXT_LENGTH,
   PROTOCOL_VERSION,
 } from '../constants'
+import { MAX_TRAIL_CIPHERTEXT_LENGTH } from '../where-been.constants'
 import { timestampSchema } from './common.schema'
 import {
   ciphertextSchema,
@@ -57,6 +58,13 @@ export const syncRequestSchema = z.object({
   have: stateTagSchema.nullable(),
   put: z.array(outgoingSchema).max(messageKindSchema.options.length),
   drop: z.array(messageKindSchema).max(messageKindSchema.options.length),
+  /**
+   * This sync is a report from the phone's background location task, which makes one about once
+   * a minute: the relay then leaves that phone asleep for `WAKE_SKIP_AFTER_REPORT_MS`, as it is
+   * syncing by itself. Left out of every other sync, and by builds from before it, which a relay
+   * wakes as ever; a relay from before it drops it.
+   */
+  reporting: z.literal(true).optional(),
 })
 export type SyncRequest = z.infer<typeof syncRequestSchema>
 
@@ -84,6 +92,11 @@ export const syncResponseSchema = z.object({
    * not know.
    */
   forwards: z.boolean().optional(),
+  /**
+   * True from a relay that keeps routes (`POST /v2/groups/{id}/trails`). Absent from relays built
+   * before it, which a phone then never asks; builds of the app from before it ignore it.
+   */
+  trails: z.boolean().optional(),
 })
 export type SyncResponse = z.infer<typeof syncResponseSchema>
 
@@ -111,6 +124,39 @@ export const photoResponseSchema = z.object({
   photos: z.array(photoItemSchema).max(MAX_GROUP_MEMBERS),
 })
 export type PhotoResponse = z.infer<typeof photoResponseSchema>
+
+/** A sealed route box, held to `MAX_TRAIL_CIPHERTEXT_LENGTH`. */
+const trailCiphertextSchema = ciphertextSchema.max(MAX_TRAIL_CIPHERTEXT_LENGTH)
+
+/**
+ * Sends this device's route of the last day or asks for others'. `put` is the route sealed for
+ * each member who may see this device's location, or null to remove it; left out, the stored one
+ * stays. `want` names the members whose route the caller asks for. The relay keeps the latest
+ * from each member apart from the boxes every sync returns.
+ */
+export const trailRequestSchema = z.object({
+  put: z
+    .array(z.object({ to: memberIdSchema, keyId: keyIdSchema, ciphertext: trailCiphertextSchema }))
+    .max(MAX_GROUP_MEMBERS)
+    .nullable()
+    .optional(),
+  want: z.array(memberIdSchema).max(MAX_GROUP_MEMBERS),
+})
+export type TrailRequest = z.infer<typeof trailRequestSchema>
+
+/** A route box sealed for the caller, from a member it asked for. */
+export const trailItemSchema = z.object({
+  from: memberIdSchema,
+  keyId: keyIdSchema,
+  ciphertext: trailCiphertextSchema,
+  writtenAt: timestampSchema,
+})
+export type TrailItem = z.infer<typeof trailItemSchema>
+
+export const trailResponseSchema = z.object({
+  trails: z.array(trailItemSchema).max(MAX_GROUP_MEMBERS),
+})
+export type TrailResponse = z.infer<typeof trailResponseSchema>
 
 /** A sealed pair-key message (`pairKeyMessageSchema`), held to `MAX_PAIR_KEY_CIPHERTEXT_LENGTH`. */
 const pairKeyCiphertextSchema = ciphertextSchema.max(MAX_PAIR_KEY_CIPHERTEXT_LENGTH)

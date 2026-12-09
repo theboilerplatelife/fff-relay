@@ -27,6 +27,7 @@ import type { GroupRecord } from './group.repository'
 import { purgePairKeys } from './pair-key.repository'
 import { purgePhotoRecords } from './photo.repository'
 import { purgePushRecords } from './push.repository'
+import { purgeTrailRecords } from './trail.repository'
 import { dayOf, removeIdleGroups } from './idle'
 import type { RelayContext } from './relay'
 
@@ -166,6 +167,7 @@ export async function replaceRoster(
   await purgePushRecords(context.store, groupId, (memberId) => current.has(memberId))
   await purgePhotoRecords(context.store, groupId, (memberId) => current.has(memberId))
   await purgePairKeys(context.store, groupId, (memberId) => current.has(memberId))
+  await purgeTrailRecords(context.store, groupId, (memberId) => current.has(memberId))
   const tag = stateTag(roster.version, kept.admissions.length, next.charterVersion)
   return { have: tag, group: stateOf(kept) }
 }

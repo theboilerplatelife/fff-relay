@@ -1,14 +1,19 @@
 import { LOCATION_RETENTION_HOURS, MAX_CLOCK_SKEW_MS, PLACE_EXIT_MARGIN_METERS } from '../constants'
-import type { AlertState, MemberPresence, PlaceShape } from '../schemas/alerts.schema'
+import type {
+  AlertState,
+  ArrivalUnderWay,
+  MemberPresence,
+  PlaceShape,
+} from '../schemas/alerts.schema'
 import type { Coordinates } from '../schemas/common.schema'
 import type { Geofence, GeofenceEvent } from '../schemas/geofence.schema'
 import type { Location } from '../schemas/location.schema'
 import type { GroupMember } from '../schemas/member.schema'
+import { judgeArrival } from './place-arrivals'
 
 const EARTH_RADIUS_METERS = 6_371_008.8
 const RADIANS_PER_DEGREE = Math.PI / 180
 const MS_PER_HOUR = 60 * 60 * 1000
-const MS_PER_SECOND = 1000
 
 /** The great-circle distance between two points, in metres. */
 export function distanceMeters(a: Coordinates, b: Coordinates): number {
@@ -65,12 +70,15 @@ function isNews(location: Location, previous: MemberPresence | undefined, now: D
   return !previous || recordedAt > Date.parse(previous.recordedAt)
 }
 
-/** What was known about a member, minus any place that no longer exists. */
-function carriedOver(previous: MemberPresence, placeIds: readonly string[]): MemberPresence {
+/** What was known about a member, of the places `keep` says. */
+function narrowed(previous: MemberPresence, keep: (id: string) => boolean): MemberPresence {
+  const { arriving, ...rest } = previous
+  const still = (arriving ?? []).filter((a) => keep(a.id))
   return {
-    ...previous,
-    known: previous.known.filter((id) => placeIds.includes(id)),
-    inside: previous.inside.filter((id) => placeIds.includes(id)),
+    ...rest,
+    known: previous.known.filter(keep),
+    inside: previous.inside.filter(keep),
+    ...(still.length > 0 ? { arriving: still } : {}),
   }
 }
 
@@ -101,43 +109,6 @@ function reshaped(
     .map((place) => place.id)
 }
 
-/** What was known about a member, as if the moved places had just been added. */
-function forgetting(previous: MemberPresence, moved: readonly string[]): MemberPresence {
-  return {
-    ...previous,
-    known: previous.known.filter((id) => !moved.includes(id)),
-    inside: previous.inside.filter((id) => !moved.includes(id)),
-  }
-}
-
-/**
- * When a member arrived at or left a place, for an alert about it. Their own phone saw it happen
- * and says when (`moves`); this phone sees only their latest location, which can be minutes
- * newer. What their phone says is taken only if it falls between the last location this phone
- * judged them by and the one that shows the change: anything else is about another time they
- * came or went, or is not true, and the alert is dated by that latest location, as before.
- *
- * `lastJudgedAt` is the last location that could be judged against any place. Where that one
- * was too vague for this place and precise enough for a larger one, a true time before it is
- * turned away too, and the alert is dated as before: later than it happened, never earlier.
- */
-function whenMoved(
-  member: GroupMember,
-  placeId: string,
-  nowInside: boolean,
-  lastJudgedAt: string,
-  seenAt: string,
-): string {
-  const earliest = Math.floor(Date.parse(lastJudgedAt) / MS_PER_SECOND)
-  const latest = Date.parse(seenAt) / MS_PER_SECOND
-  const said = (member.moves ?? [])
-    .filter(([id, arrived]) => id === placeId && (arrived === 1) === nowInside)
-    .map(([, , seconds]) => seconds)
-    .filter((seconds) => seconds >= earliest && seconds <= latest)
-  if (said.length === 0) return seenAt
-  return new Date(Math.max(...said) * MS_PER_SECOND).toISOString()
-}
-
 export interface PresenceUpdate {
   /** The state to remember for next time. */
   readonly state: AlertState
@@ -152,8 +123,9 @@ export interface PresenceUpdate {
  * It only ever sees the locations this device was allowed to decrypt, so alerts
  * follow visibility without a separate check. The first answer about a member
  * at a place sets a baseline and raises nothing: otherwise turning alerts on,
- * or adding a place, would announce everyone who is already there. And while
- * this person watches no place that exists, nothing about anyone is kept.
+ * or adding a place, would announce everyone who is already there. An arrival
+ * is raised only once it has held, and passing by raises nothing (`judgeArrival`).
+ * And while this person watches no place that exists, nothing about anyone is kept.
  */
 export function detectPlaceEvents(
   state: AlertState,
@@ -186,41 +158,56 @@ export function detectPlaceEvents(
     const remembered = state.presence.find((p) => p.memberId === member.id)
     const previous =
       remembered && !isExpired(remembered.recordedAt, now)
-        ? forgetting(remembered, moved)
+        ? narrowed(remembered, (id) => !moved.includes(id))
         : undefined
     const location = member.location
     if (!location || !isNews(location, previous, now)) {
-      if (previous) presence.push(carriedOver(previous, placeIds))
+      if (previous) presence.push(narrowed(previous, (id) => placeIds.includes(id)))
       continue
     }
 
     const known: string[] = []
     const inside: string[] = []
+    const arriving: ArrivalUnderWay[] = []
     // The last location this member was judged by, before this one.
     const lastJudgedAt = previous?.judgedAt ?? previous?.recordedAt
     let isJudged = false
     for (const place of places) {
       const wasKnown = previous?.known.includes(place.id) ?? false
       const wasInside = previous?.inside.includes(place.id) ?? false
+      const wasArriving = previous?.arriving?.find((a) => a.id === place.id)
       if (!canJudge(location.coordinates, place)) {
         if (wasKnown) known.push(place.id)
         if (wasInside) inside.push(place.id)
+        if (wasArriving) arriving.push(wasArriving)
         continue
       }
 
       isJudged = true
       const nowInside = isInside(location.coordinates, place, wasInside)
       known.push(place.id)
-      if (nowInside) inside.push(place.id)
-      if (!lastJudgedAt || !wasKnown || wasInside === nowInside) continue
+      if (!lastJudgedAt || !wasKnown) {
+        if (nowInside) inside.push(place.id)
+        continue
+      }
+      const was = { inside: wasInside, arriving: wasArriving?.since, out: wasArriving?.out }
+      const window = { from: lastJudgedAt, to: location.recordedAt }
+      const judged = judgeArrival(member, place.id, was, nowInside, window)
+      if (judged.inside) inside.push(place.id)
+      if (judged.arriving) {
+        const { arriving: since, out } = judged
+        arriving.push({ id: place.id, since, ...(out === undefined ? {} : { out }) })
+      }
       if (!wanted.includes(place.id)) continue
-      events.push({
-        geofenceId: place.id,
-        geofenceLabel: place.label,
-        memberId: member.id,
-        eventType: nowInside ? 'arrival' : 'departure',
-        occurredAt: whenMoved(member, place.id, nowInside, lastJudgedAt, location.recordedAt),
-      })
+      for (const { arrived, at } of judged.moves) {
+        events.push({
+          geofenceId: place.id,
+          geofenceLabel: place.label,
+          memberId: member.id,
+          eventType: arrived ? 'arrival' : 'departure',
+          occurredAt: at,
+        })
+      }
     }
     const judgedAt = isJudged ? location.recordedAt : lastJudgedAt
     const { recordedAt } = location
@@ -230,6 +217,7 @@ export function detectPlaceEvents(
       ...(judgedAt ? { judgedAt } : {}),
       known,
       inside,
+      ...(arriving.length > 0 ? { arriving } : {}),
     })
   }
 

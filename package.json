@@ -1,7 +1,7 @@
 {
   "name": "fff-relay",
   "version": "1.0.0",
-  "description": "Relay server for Friends & Family Finder. Passes end-to-end encrypted messages between the phones in a group and cannot read them.",
+  "description": "Relay server for Family & Friends Finder. Passes end-to-end encrypted messages between the phones in a group and cannot read them.",
   "license": "Apache-2.0",
   "homepage": "https://getfff.app",
   "repository": {

@@ -6,6 +6,7 @@ import {
   MAX_VISIT_LOCKS,
   PROTOCOL_VERSION,
 } from '../constants'
+import { sharedCallSchema } from './call.schema'
 import { timestampSchema } from './common.schema'
 import { groupIdSchema, hybridSignedSchema, lockKeySchema, memberIdSchema } from './crypto.schema'
 import { geofenceSchema } from './geofence.schema'
@@ -174,6 +175,7 @@ export const messageSchema = z.discriminatedUnion('kind', [
     // `approx` came after that: the place in `visits` of each the sender's phone did not see
     // happen, and dated by a time it happened after (a departure) or by (an arrival). Left out
     // when there is none; a build from before it drops it and shows those times as they are.
+    // `call` came after that: "I'm OK" or "I need help", for an hour after the tap (`callOf`).
     body: z.object({
       location: locationSchema,
       visits: z.array(sharedVisitSchema).max(MAX_SHARED_VISITS).optional(),
@@ -189,6 +191,7 @@ export const messageSchema = z.discriminatedUnion('kind', [
         )
         .max(MAX_SHARED_VISITS)
         .optional(),
+      call: sharedCallSchema.optional(),
     }),
   }),
   z.object({
@@ -196,11 +199,16 @@ export const messageSchema = z.discriminatedUnion('kind', [
     kind: z.literal('profile'),
     // `admission` is the proof this member joined with, signed with their invite's secret, so
     // that what the admin set on that invite can be shown to be meant for them
-    // (`inviteJoinedWith`). The owner's has none.
+    // (`inviteJoinedWith`). The owner's has none. `features` came later: what the sender's
+    // build shows (`calls`); a later build may add a word, in this same shape.
     body: z.object({
       displayName: displayNameSchema,
       look: lookSchema.optional(),
       admission: hybridSignedSchema.optional(),
+      features: z
+        .array(z.string().regex(/^[a-z][a-z-]{0,23}$/))
+        .max(8)
+        .optional(),
     }),
   }),
   z.object({

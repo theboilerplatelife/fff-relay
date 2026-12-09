@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_MEMBER_DISPLAY_NAME_LENGTH, MAX_SHARED_VISITS } from '../constants'
+import { memberCallSchema } from './call.schema'
 import { inviteIdSchema, memberIdSchema } from './crypto.schema'
 import { batterySchema, locationSchema } from './location.schema'
 import { canSeeSchema } from './roster.schema'
@@ -66,18 +67,33 @@ export const groupMemberSchema = z.object({
   location: locationSchema.nullable(),
   /**
    * What their phone says of when they arrived at and left places: the last time, within the
-   * hour, and, where they share their visits, the last day's. Read only to date an alert. Absent
-   * for this phone's own member, and where their phone says nothing.
+   * hour, and, where they share their visits, the last day's. Read only for alerts: to date one,
+   * and to tell whether an arrival this phone saw ended as a stay or as passing by. Absent for this
+   * phone's own member, and where their phone says nothing.
    */
   moves: z
     .array(sharedVisitSchema)
     .max(MAX_SHARED_VISITS + 1)
     .optional(),
   /**
+   * The departures their phone did not see happen: each tells only when it last saw them inside
+   * that place. Read only to tell that an arrival this phone saw held, never to date an alert.
+   */
+  lastInside: z.array(sharedVisitSchema).max(MAX_SHARED_VISITS).optional(),
+  /**
    * Their phone's battery, as their latest location told it. Absent for this phone's own member,
    * and where their phone could not tell, or runs a build from before batteries were shared.
    */
   battery: batterySchema.optional(),
+  /**
+   * The call their latest location carries: "I'm OK", "I need help", or that one was taken back.
+   * Absent for this phone's own member, and where it carries none, or one this build cannot read.
+   */
+  call: memberCallSchema.optional(),
+  /**
+   * Whether their build shows calls, as their profile says. Absent until a profile has come.
+   */
+  showsCalls: z.boolean().optional(),
   /** How this member's circle looks: the admin's choice where given, else their own. */
   look: lookSchema,
   /** The id of the invite they joined with, where their phone has said. */

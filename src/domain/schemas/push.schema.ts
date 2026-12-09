@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { HYBRID_BYTES } from '../protocol/hybrid'
-import { MAX_SEALED_WAKE_TOKEN_LENGTH } from '../constants'
+import { MAX_SEALED_WAKE_TOKEN_LENGTH } from '../wake.constants'
 import { timestampSchema } from './common.schema'
 
 /**

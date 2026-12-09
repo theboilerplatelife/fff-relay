@@ -81,7 +81,8 @@ const secondsOf = (at: string) => Math.floor(Date.parse(at) / MS_PER_SECOND)
  * It is one answer, the latest, whoever sends it: a member who keeps their visits to themselves
  * tells it too. A departure says they were there until then, and nothing earlier is told. A
  * change still waiting out `VISIT_CONFIRM_MS` is told as it stands: the phone that reads this
- * judges the same location and would raise its alert either way, and this is what dates it. The
+ * judges the same location, holds an arrival as long before alerting it, and this is what dates
+ * it (`judgeArrival`). The
  * first answer about a place is where things stand, not a move, and is not told. Nor is one the
  * phone did not see happen (`VisitApprox`): an alert about it is dated by the location that shows
  * it, as without this.

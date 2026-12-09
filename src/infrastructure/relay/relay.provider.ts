@@ -9,6 +9,8 @@ import type {
   PushToken,
   SyncRequest,
   SyncResponse,
+  TrailRequest,
+  TrailResponse,
 } from '@domain/index'
 
 /**
@@ -38,6 +40,11 @@ export interface RelayProvider {
   photos(groupId: GroupId, request: PhotoRequest): Promise<PhotoResponse>
   /** Sends the pair keys this device made, and fetches the ones other members sent it. */
   pairKeys(groupId: GroupId, request: PairKeyRequest): Promise<PairKeyResponse>
+  /**
+   * Sends or removes this device's route of the last day, and fetches the routes it asks for.
+   * Asked only of a relay whose sync answers say it keeps routes (`trails`).
+   */
+  trails(groupId: GroupId, request: TrailRequest): Promise<TrailResponse>
 }
 
 /** Opens a connection to a relay, signing requests with the given device seed. */

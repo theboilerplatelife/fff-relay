@@ -1,4 +1,8 @@
-import { LOCATION_RETENTION_HOURS, syncRequestSchema } from '@domain/index'
+import {
+  LOCATION_RETENTION_HOURS,
+  WAKE_SKIP_AFTER_REPORT_MS,
+  syncRequestSchema,
+} from '@domain/index'
 import type {
   GroupId,
   InboxItem,
@@ -15,6 +19,7 @@ import { noteGroupUsed } from './idle'
 import { wakeMembers } from './push.handler'
 import type { Outbox } from './group.repository'
 import type { RelayContext } from './relay'
+import { deleteTrailRecord } from './trail.repository'
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
@@ -29,6 +34,39 @@ function withoutExpired(outbox: Outbox, now: Date): Outbox {
     ([, entry]) => entry.expiresAt === null || Date.parse(entry.expiresAt) > now.getTime(),
   )
   return Object.fromEntries(live)
+}
+
+/**
+ * Whether the member whose outbox this is reported from their phone's background task within
+ * `WAKE_SKIP_AFTER_REPORT_MS`: that phone is syncing by itself, and needs no waking. Only a
+ * location put by a sync that said so counts (`reporting`): one put with the app open, or by a
+ * phone the relay itself woke, shows no phone that will sync again unasked. One dated after
+ * `now`, from a host whose clock went back, does not count.
+ */
+function reportedLately(outbox: Outbox, now: Date): boolean {
+  const reported = outbox.location?.reportedAt
+  return reported !== undefined && isRecent(reported, now)
+}
+
+/** Whether a report made at `reportedAt` can still keep its phone asleep. */
+function isRecent(reportedAt: string, now: Date): boolean {
+  const age = now.getTime() - Date.parse(reportedAt)
+  return age >= 0 && age < WAKE_SKIP_AFTER_REPORT_MS
+}
+
+/**
+ * When the phone putting this location last reported from its background task, to keep with the
+ * location: now, if this sync is such a report; else the time already kept, but only while it can
+ * still keep the phone asleep. One that no longer can is not carried on, so the relay does not
+ * hold for weeks when a phone last had background sharing on.
+ */
+function reportedAtFor(
+  reporting: boolean,
+  kept: string | undefined,
+  now: Date,
+): string | undefined {
+  if (reporting) return now.toISOString()
+  return kept !== undefined && isRecent(kept, now) ? kept : undefined
 }
 
 function boxesFor(recipientId: MemberId, senderId: MemberId, outbox: Outbox): InboxItem[] {
@@ -68,6 +106,8 @@ export async function sync(
         memberId,
         outbox: live,
         changed: Object.keys(live).length !== Object.keys(stored).length,
+        // Their location expired with this sync: their route goes with it (below).
+        locationGone: stored.location !== undefined && live.location === undefined,
       }
     }),
   )
@@ -82,17 +122,31 @@ export async function sync(
     if (entry.memberId !== callerId) continue
     for (const { kind, boxes } of put) {
       const allowed = boxes.filter((box) => memberIds.includes(box.to))
+      const reportedAt =
+        kind !== 'location'
+          ? undefined
+          : reportedAtFor(request.data.reporting === true, entry.outbox.location?.reportedAt, now)
       entry.outbox[kind] = {
         writtenAt: now.toISOString(),
         expiresAt: expiryFor(kind, now),
+        ...(reportedAt === undefined ? {} : { reportedAt }),
         boxes: Object.fromEntries(
           allowed.map(({ to, keyId, ciphertext }) => [to, { keyId, ciphertext }]),
         ),
       }
     }
+    const held = entry.outbox.location !== undefined
+    entry.locationGone ||= held && request.data.drop.includes('location')
     for (const kind of request.data.drop) delete entry.outbox[kind]
     entry.changed ||= request.data.put.length > 0 || request.data.drop.length > 0
   }
+  // A member's route goes with their location: when their phone removes it, as on pausing, and
+  // when it expires. No route is served without a live location (`exchangeTrails`) either way.
+  await Promise.all(
+    loaded
+      .filter((entry) => entry.locationGone)
+      .map((entry) => deleteTrailRecord(context.store, groupId, entry.memberId)),
+  )
 
   await Promise.all(
     loaded
@@ -102,10 +156,16 @@ export async function sync(
 
   // A new location is what can move someone into or out of a place, so the members it was
   // sealed for are woken to look. Nothing else is: a phone woken this way reports no location.
+  // And not those whose phones reported lately from the background: they sync about once a
+  // minute as it is, and read this location in that answer.
   const location = request.data.put.find((outgoing) => outgoing.kind === 'location')
   if (location) {
     const readers = location.boxes.map((box) => box.to)
-    const recipients = memberIds.filter((id) => id !== callerId && readers.includes(id))
+    const awake = loaded.filter((entry) => reportedLately(entry.outbox, now))
+    const recipients = memberIds.filter(
+      (id) =>
+        id !== callerId && readers.includes(id) && !awake.some((entry) => entry.memberId === id),
+    )
     // The boxes are already stored: a wake-up that cannot be sent must not fail the sync. And
     // the answer does not wait for it, or how long it took would tell the sender whether
     // anyone it wrote to has an alert on.
@@ -124,5 +184,7 @@ export async function sync(
     inbox: loaded.flatMap((entry) => boxesFor(callerId, entry.memberId, entry.outbox)),
     ...(direct.length > 0 ? { push: direct } : {}),
     ...(services.includes('forwarded') ? { forwards: true } : {}),
+    // Routes are kept apart from these boxes: `POST /v2/groups/{id}/trails`.
+    trails: true,
   }
 }

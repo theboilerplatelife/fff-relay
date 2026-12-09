@@ -1,5 +1,5 @@
-import { PROTOCOL_VERSION } from '../constants'
-import type { KeyBundle, MemberId } from '../schemas/crypto.schema'
+import { INVITE_TTL_HOURS, PROTOCOL_VERSION } from '../constants'
+import type { InviteId, KeyBundle, MemberId } from '../schemas/crypto.schema'
 import type { Admission, CanSee, Roster, RosterInvite } from '../schemas/roster.schema'
 import { resolveAdmitted } from './roster-policy'
 
@@ -37,6 +37,52 @@ export function withInvite(roster: Roster, invite: RosterInvite, now: Date): Ros
     ...nextVersion(roster, now),
     invites: [...roster.invites.filter((i) => isLive(i, now)), invite],
   }
+}
+
+/**
+ * Cancels an open invite: the roster without it, and without any that have expired, so nobody
+ * can join with its link. Returns null when it is not open: not in the roster, or expired. The
+ * caller passes a roster whose admissions are folded in (`withAdmissionsFolded`), so an invite
+ * someone has joined with is no longer in it either.
+ */
+export function withoutInvite(roster: Roster, inviteId: InviteId, now: Date): Roster | null {
+  if (!roster.invites.some((i) => i.id === inviteId && isLive(i, now))) return null
+  return {
+    ...roster,
+    ...nextVersion(roster, now),
+    invites: roster.invites.filter((i) => i.id !== inviteId && isLive(i, now)),
+  }
+}
+
+const MS_PER_HOUR = 60 * 60 * 1000
+
+/** An invite still open, as the owner and admins are shown it. */
+export interface OpenInvite extends RosterInvite {
+  /**
+   * When it was made. The roster keeps only when an invite expires, and every invite lasts
+   * `INVITE_TTL_HOURS` from when it was made, so this is that much before.
+   */
+  readonly madeAt: string
+}
+
+/**
+ * The invites still open, newest first: those that have not expired and that nobody has joined
+ * with, by the admissions a phone takes (`resolveAdmitted`), whether or not the roster has been
+ * written since. Callers pass only admissions that hold, as for `resolveAdmitted`.
+ */
+export function openInvites(
+  roster: Roster,
+  admissions: readonly Admission[],
+  now: Date,
+): readonly OpenInvite[] {
+  const taken = new Set(resolveAdmitted(roster, admissions).map((a) => a.inviteId))
+  return roster.invites
+    .filter((invite) => isLive(invite, now) && !taken.has(invite.id))
+    .map((invite) => ({
+      ...invite,
+      madeAt: new Date(Date.parse(invite.expiresAt) - INVITE_TTL_HOURS * MS_PER_HOUR).toISOString(),
+    }))
+    .reverse()
 }
 
 /**

@@ -15,6 +15,7 @@ import { purgePairKeys } from './pair-key.repository'
 import { purgePhotoRecords } from './photo.repository'
 import { purgePushRecords } from './push.repository'
 import type { RelayStore } from './store'
+import { purgeTrailRecords } from './trail.repository'
 
 const GROUP_PREFIX = 'group/'
 const OUTBOX_PREFIX = 'outbox/'
@@ -41,6 +42,13 @@ export type GroupRecord = z.infer<typeof groupRecordSchema>
 const outboxEntrySchema = z.object({
   writtenAt: timestampSchema,
   expiresAt: timestampSchema.nullable(),
+  /**
+   * On a location only: when its phone last put one as a report from its background task
+   * (`reporting`). Carried through later puts only while it can still keep that phone asleep
+   * (`WAKE_SKIP_AFTER_REPORT_MS`), and gone with the location. Absent on entries stored before it
+   * was, and from phones that never said so.
+   */
+  reportedAt: timestampSchema.optional(),
   boxes: z.record(
     memberIdSchema,
     z.object({ keyId: keyIdSchema, ciphertext: longCiphertextSchema }),
@@ -171,5 +179,6 @@ export async function deleteGroupData(store: RelayStore, groupId: GroupId): Prom
   await purgePushRecords(store, groupId, () => false)
   await purgePhotoRecords(store, groupId, () => false)
   await purgePairKeys(store, groupId, () => false)
+  await purgeTrailRecords(store, groupId, () => false)
   await store.delete(`${GROUP_PREFIX}${groupId}`)
 }

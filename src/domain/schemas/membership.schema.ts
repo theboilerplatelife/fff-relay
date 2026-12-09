@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PROTOCOL_VERSION } from '../constants'
+import { ownCallSchema } from './call.schema'
 import { timestampSchema } from './common.schema'
 import {
   groupIdSchema,
@@ -99,6 +100,11 @@ export const membershipSchema = z.object({
    * by someone else who had the phone does not go unseen.
    */
   backupMadeAt: timestampSchema.optional(),
+  /**
+   * The call this person last sent, while it is carried (`CALL_CARRY_MS`); forgotten at the first
+   * sync after that, when they pause, or when they send another. Never in a backup.
+   */
+  call: ownCallSchema.optional(),
 })
 export type Membership = z.infer<typeof membershipSchema>
 
