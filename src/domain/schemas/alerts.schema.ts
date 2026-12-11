@@ -1,8 +1,14 @@
 import { z } from 'zod'
-import { MAX_GEOFENCES, MAX_GROUP_MEMBERS, MAX_WATCHED_PLACES, QUIET_HOURS } from '../constants'
+import {
+  MAX_GEOFENCES,
+  MAX_GROUP_MEMBERS,
+  MAX_GROUP_NAME_LENGTH,
+  MAX_WATCHED_PLACES,
+  QUIET_HOURS,
+} from '../constants'
 import { callsStateSchema, seenCallSchema } from './call.schema'
 import { coordinatesSchema, timestampSchema } from './common.schema'
-import { memberIdSchema, randomIdSchema } from './crypto.schema'
+import { groupIdSchema, memberIdSchema, randomIdSchema } from './crypto.schema'
 import { geofenceEventSchema } from './geofence.schema'
 import { batterySchema } from './location.schema'
 import { displayNameSchema } from './member.schema'
@@ -161,6 +167,18 @@ export const quietEventSchema = z.object({
 export type QuietEvent = z.infer<typeof quietEventSchema>
 export const quietAlertSchema = quietEventSchema.extend(alertNameShape)
 export type QuietAlert = z.infer<typeof quietAlertSchema>
+
+/**
+ * Which group a notification is about: its id, which the notification keeps so that a tap on it
+ * opens that group, and, on a phone in more than one group, its name, on one line with nothing
+ * hidden in it (`plainName`), or empty where the phone has not heard it. Null on a phone in one
+ * group, where no notification names it.
+ */
+export const notifiedGroupSchema = z.object({
+  id: groupIdSchema,
+  name: z.string().max(MAX_GROUP_NAME_LENGTH).nullable(),
+})
+export type NotifiedGroup = z.infer<typeof notifiedGroupSchema>
 
 /** A call to tell of: whose, which kind, and when it was tapped, with their name. */
 export const callAlertSchema = seenCallSchema.extend(alertNameShape)

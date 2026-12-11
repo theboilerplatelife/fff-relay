@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_GROUPS_PER_PHONE } from '../constants'
 import { timestampSchema } from './common.schema'
 import { deviceIdentitySchema, groupCacheSchema, membershipSchema } from './membership.schema'
 import { visitStateSchema } from './visit.schema'
@@ -7,18 +8,23 @@ import { visitStateSchema } from './visit.schema'
 export const BACKUP_PASSPHRASE_WORDS = 6
 
 /**
- * The longest backup box read: a membership, the group's signed member list, list of admins and
- * admissions, and this phone's sealed copy of the group's settings. Every member in the list
- * carries their keys, and every admission the keys of an invite and a phone, so a full group's
- * comes to about 480,000 characters, which `backup.test.ts` holds to this.
+ * The longest backup box read: for each of up to three groups, a membership, the group's signed
+ * member list, list of admins and admissions, and this phone's sealed copy of the group's
+ * settings. Every member in a list carries their keys, and every admission the keys of an invite
+ * and a phone, so a full group's comes to about 480,000 characters, and three full groups' to
+ * three times that, which `backup.test.ts` holds to this.
  */
-export const MAX_BACKUP_FILE_LENGTH = 512 * 1024
+export const MAX_BACKUP_FILE_LENGTH = MAX_GROUPS_PER_PHONE * 512 * 1024
 
 /**
- * The version of the backup file, and of what it holds. Files of version 1 were made by builds
+ * The version of the backup file, and of what it holds: version 3, every group the phone is in.
+ * Files of version 2 hold one group, and still restore. Files of version 1 were made by builds
  * from before protocol v2, and the group they hold cannot move over to it.
  */
-export const BACKUP_VERSION = 2
+export const BACKUP_VERSION = 3
+
+/** The earliest version of backup this build restores. */
+export const EARLIEST_BACKUP_VERSION = 2
 
 /** What is read of a backup file before anything else: its format and version. */
 export const backupFormatSchema = z.object({
@@ -65,7 +71,7 @@ const scryptCostSchema = z
  */
 export const backupFileSchema = z.object({
   format: z.literal('fff-backup'),
-  v: z.literal(BACKUP_VERSION),
+  v: z.union([z.literal(EARLIEST_BACKUP_VERSION), z.literal(BACKUP_VERSION)]),
   kdf: z.object({
     name: z.literal('scrypt'),
     N: scryptCostSchema,
@@ -113,11 +119,46 @@ export const backupFloorSchema = z.object({
 })
 export type BackupFloor = z.infer<typeof backupFloorSchema>
 
+/** One of the phone's groups in a backup: its place there, and how far the group had got. */
+export const backupGroupSchema = z.object({
+  membership: membershipSchema,
+  floor: backupFloorSchema,
+})
+export type BackupGroup = z.infer<typeof backupGroupSchema>
+
+/** What a backup of version 3 holds: the seed, and every group the phone was in, once each. */
 export const backupContentSchema = z.object({
   v: z.literal(BACKUP_VERSION),
   madeAt: timestampSchema,
   identity: deviceIdentitySchema,
-  membership: membershipSchema,
-  floor: backupFloorSchema,
+  groups: z
+    .array(backupGroupSchema)
+    .min(1)
+    .max(MAX_GROUPS_PER_PHONE)
+    .refine(
+      (groups) => new Set(groups.map((g) => g.membership.groupId)).size === groups.length,
+      'A group is in the backup twice.',
+    ),
 })
 export type BackupContent = z.infer<typeof backupContentSchema>
+
+/** What a backup of version 2 holds: the seed and one group, read as version 3 has it. */
+const backupContentV2Schema = z
+  .object({
+    v: z.literal(EARLIEST_BACKUP_VERSION),
+    madeAt: timestampSchema,
+    identity: deviceIdentitySchema,
+    membership: membershipSchema,
+    floor: backupFloorSchema,
+  })
+  .transform(
+    ({ madeAt, identity, membership, floor }): BackupContent => ({
+      v: BACKUP_VERSION,
+      madeAt,
+      identity,
+      groups: [{ membership, floor }],
+    }),
+  )
+
+/** What a backup of either version this build restores holds, as version 3 has it. */
+export const restorableBackupSchema = z.union([backupContentSchema, backupContentV2Schema])

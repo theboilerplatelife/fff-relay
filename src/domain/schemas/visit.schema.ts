@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { MAX_GEOFENCES, MAX_GROUP_MEMBERS, MAX_KEPT_VISITS, MAX_SEEN_VISITS } from '../constants'
+import { MAX_KEPT_STOPS, MAX_SEEN_STOPS } from '../where-been.constants'
 import { coordinatesSchema, timestampSchema } from './common.schema'
 import { groupIdSchema, memberIdSchema, randomIdSchema } from './crypto.schema'
 import { geofenceSchema } from './geofence.schema'
+import { staySchema, stopSchema } from './stop.schema'
+import { ownTrailSchema } from './trail.schema'
 
 /**
  * How a visit's time is meant where the phone did not see the change happen, as after a while with
@@ -131,6 +134,23 @@ export const visitStateSchema = z.object({
   places: z.array(visitTrackSchema).max(MAX_GEOFENCES),
   /** Oldest first, none older than `VISIT_RETENTION_DAYS`. */
   visits: z.array(placeVisitSchema).max(MAX_KEPT_VISITS),
+  /**
+   * Since when this phone has noted stops and its route: the first location a build that notes
+   * them used. Nothing from before it is shared. Those below came later; a state saved without
+   * them reads as none noted yet.
+   */
+  stopsFrom: timestampSchema.optional(),
+  /** Where this phone is staying now, if anywhere (`noteStops`). */
+  stay: staySchema.optional(),
+  /**
+   * When the last location sure enough to count toward a stop was recorded: a silence before a
+   * stay is measured from it. Absent until there is one.
+   */
+  stopFixAt: timestampSchema.optional(),
+  /** Its stops, oldest first, none ended longer ago than `VISIT_RETENTION_DAYS`. */
+  stops: z.array(stopSchema).max(MAX_KEPT_STOPS).optional(),
+  /** Its route of the last day, and what it has sent of it (`noteTrail`). */
+  trail: ownTrailSchema.optional(),
 })
 export type VisitState = z.infer<typeof visitStateSchema>
 
@@ -159,6 +179,8 @@ export const seenMemberSchema = z.object({
   heardAt: timestampSchema,
   /** Oldest first, none older than `VISIT_RETENTION_DAYS`. */
   visits: z.array(placeVisitSchema).max(MAX_SEEN_VISITS),
+  /** Their stops, by when each began, none ended longer ago than visits are kept. Came later. */
+  stops: z.array(stopSchema).max(MAX_SEEN_STOPS).optional(),
 })
 export type SeenMember = z.infer<typeof seenMemberSchema>
 

@@ -60,3 +60,9 @@ export const DEFAULT_FORWARDED_WAKES_PER_DAY = 20_000
  * only the last `WAKE_MIN_INTERVAL_MS` of them, but removes them an hour's worth at a time.
  */
 export const FORWARD_TAG_RETENTION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * A wake-up skips a group of the phone's that finished a sync this recently, in the same run of
+ * the app: its relay has nothing newer to tell it.
+ */
+export const WAKE_SYNC_SKIP_MS = 15 * 1000

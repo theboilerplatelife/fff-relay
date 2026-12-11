@@ -42,3 +42,12 @@ export function hasLiveAlerts(state: AlertState, group: AlertGroup): boolean {
       ),
   )
 }
+
+/**
+ * Whether this phone asked the group's relay to wake it: its person agreed to be woken for their
+ * alerts, or let calls wake it. A wake-up names no relay, so a phone in several groups syncs, when
+ * woken, only those that may have woken it.
+ */
+export function asksToBeWoken(state: AlertState): boolean {
+  return state.wake === true || state.calls?.wake === true
+}

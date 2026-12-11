@@ -1,20 +1,17 @@
 import { z } from 'zod'
-import {
-  MAX_GEOFENCES,
-  MAX_GROUP_MEMBERS,
-  MAX_SHARED_VISITS,
-  MAX_VISIT_LOCKS,
-  PROTOCOL_VERSION,
-} from '../constants'
+import { MAX_GEOFENCES, MAX_GROUP_MEMBERS, MAX_SHARED_VISITS, MAX_VISIT_LOCKS } from '../constants'
+import { MAX_SHARED_STOPS } from '../where-been.constants'
 import { sharedCallSchema } from './call.schema'
 import { timestampSchema } from './common.schema'
 import { groupIdSchema, hybridSignedSchema, lockKeySchema, memberIdSchema } from './crypto.schema'
+import { envelopeFields } from './envelope.schema'
 import { geofenceSchema } from './geofence.schema'
 import { groupSettingsSchema } from './group.schema'
 import { lookSchema, memberLookSchema } from './look.schema'
 import { locationSchema, sharedBatterySchema } from './location.schema'
 import { displayNameSchema, memberNameSchema } from './member.schema'
 import { photoSchema } from './photo.schema'
+import { sharedStopSchema } from './stop.schema'
 import { sharedVisitSchema } from './visit.schema'
 
 /**
@@ -149,14 +146,6 @@ export type SettingsCopy = z.infer<typeof settingsCopySchema>
 export const messageKindSchema = z.enum(['location', 'profile', 'geofences'])
 export type MessageKind = z.infer<typeof messageKindSchema>
 
-const envelopeFields = {
-  v: z.literal(PROTOCOL_VERSION),
-  groupId: groupIdSchema,
-  from: memberIdSchema,
-  to: memberIdSchema,
-  sentAt: timestampSchema,
-}
-
 /**
  * The plaintext of an encrypted box. It names its sender, recipient, and group
  * so a box cannot be replayed to someone else or into another group.
@@ -176,6 +165,7 @@ export const messageSchema = z.discriminatedUnion('kind', [
     // happen, and dated by a time it happened after (a departure) or by (an arrival). Left out
     // when there is none; a build from before it drops it and shows those times as they are.
     // `call` came after that: "I'm OK" or "I need help", for an hour after the tap (`callOf`).
+    // `stops` came after that: the newest of the last day, where visits are told and with them.
     body: z.object({
       location: locationSchema,
       visits: z.array(sharedVisitSchema).max(MAX_SHARED_VISITS).optional(),
@@ -192,6 +182,7 @@ export const messageSchema = z.discriminatedUnion('kind', [
         .max(MAX_SHARED_VISITS)
         .optional(),
       call: sharedCallSchema.optional(),
+      stops: z.array(sharedStopSchema).max(MAX_SHARED_STOPS).optional(),
     }),
   }),
   z.object({

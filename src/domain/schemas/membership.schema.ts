@@ -48,6 +48,13 @@ export const membershipSchema = z.object({
    */
   resumedByLock: z.literal(true).optional(),
   /**
+   * Whose pause this is, while sharing is paused, on a phone in several groups: `everywhere` when
+   * only Pause everywhere made it, which turning that off undoes; `both` when the person also
+   * paused this group by its own switch, which turning that off leaves paused. Absent on a pause
+   * made by the group's own switch alone, on one saved before, and whenever sharing is not paused.
+   */
+  pausedBy: z.enum(['everywhere', 'both']).optional(),
+  /**
    * When this phone last sent the group settings of its own, which carry its lock decisions.
    * Its copy of the settings can be lost while this, in the keychain, is not: a phone that
    * finds no settings of its own in the copy, or older ones than this, sends none until it has
@@ -100,6 +107,12 @@ export const membershipSchema = z.object({
    * by someone else who had the phone does not go unseen.
    */
   backupMadeAt: timestampSchema.optional(),
+  /**
+   * When this person was told, once, on the map, that sharing their visits now shares where they
+   * stopped and the way they went too. Set when they create or join a group, which tells them as
+   * it is; absent on a membership from before, which is told once.
+   */
+  stopsNoticeAt: timestampSchema.optional(),
   /**
    * The call this person last sent, while it is carried (`CALL_CARRY_MS`); forgotten at the first
    * sync after that, when they pause, or when they send another. Never in a backup.

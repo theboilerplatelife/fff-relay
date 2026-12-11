@@ -10,7 +10,7 @@ export interface PairBoxLabel {
   readonly groupId: string
   readonly from: string
   readonly to: string
-  readonly kind: MessageKind | 'photo'
+  readonly kind: MessageKind | 'photo' | 'trail'
   readonly keyId: KeyId
 }
 

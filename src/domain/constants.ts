@@ -103,10 +103,10 @@ export const RECENT_MOVE_MS = 60 * 60 * 1000
 export const CALL_CARRY_MS = 60 * 60 * 1000
 /**
  * How long every location message is when it is sealed, in bytes, whatever it says: one with a
- * day of visits and one with none look the same to the relay. The longest there can be comes to
- * 1,258 bytes, and `padding.test.ts` holds it to this.
+ * day of visits and stops and one with none look the same to the relay. The longest there can be
+ * comes to 1,572 bytes, and `padding.test.ts` holds it to this.
  */
-export const LOCATION_BOX_BYTES = 1_408
+export const LOCATION_BOX_BYTES = 1_664
 
 /** At or below this, and not charging, a battery is low: shown in red, and a low-battery alert. */
 export const LOW_BATTERY_PERCENT = 15
@@ -119,6 +119,8 @@ export const DEFAULT_QUIET_HOURS = 4
 export const INVITE_TTL_HOURS = 48
 export const MAX_PENDING_INVITES = 10
 export const MAX_GROUP_MEMBERS = 20
+/** How many groups one phone, with its one seed and member id, may be in at once. */
+export const MAX_GROUPS_PER_PHONE = 3
 /**
  * How many members and open invites the admin can set to always share their visits: every member,
  * and every invite there can be.
@@ -146,7 +148,7 @@ export const PHOTO_RETRY_MS = 5 * 60 * 1000
  * signing keys and the member's three public keys, signed with both signatures, about 11,800
  * characters. Sealed with a pair key, which adds 40 bytes to every box (a 24-byte nonce and a
  * 16-byte tag) and no signature, the longest profile, with eight features, comes to 17,032
- * characters, and `box-size.test.ts` holds it to this. A photo comes to 8,915, a location to 1,931
+ * characters, and `box-size.test.ts` holds it to this. A photo comes to 8,915, a location to 2,272
  * (`LOCATION_BOX_BYTES`). The limit stays where boxes sealed with X-Wing, 1,160 bytes more each,
  * set it.
  */
