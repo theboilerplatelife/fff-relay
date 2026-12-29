@@ -17,6 +17,7 @@ import { fail } from './errors'
 import { loadOutbox, requireGroup, saveOutbox, stateOf } from './group.repository'
 import { noteGroupUsed } from './idle'
 import { wakeMembers } from './push.handler'
+import { withoutHeld } from './held-boxes'
 import type { Outbox } from './group.repository'
 import type { RelayContext } from './relay'
 import { deleteTrailRecord } from './trail.repository'
@@ -137,8 +138,10 @@ export async function sync(
     }
     const held = entry.outbox.location !== undefined
     entry.locationGone ||= held && request.data.drop.includes('location')
-    for (const kind of request.data.drop) delete entry.outbox[kind]
-    entry.changed ||= request.data.put.length > 0 || request.data.drop.length > 0
+    // A paused phone drops its location at every sync: with none left, there is nothing to write.
+    const dropped = request.data.drop.filter((kind) => entry.outbox[kind] !== undefined)
+    for (const kind of dropped) delete entry.outbox[kind]
+    entry.changed ||= request.data.put.length > 0 || dropped.length > 0
   }
   // A member's route goes with their location: when their phone removes it, as on pausing, and
   // when it expires. No route is served without a live location (`exchangeTrails`) either way.
@@ -181,7 +184,11 @@ export async function sync(
   return {
     have: verified.tag,
     group: request.data.have === verified.tag ? null : stateOf(record),
-    inbox: loaded.flatMap((entry) => boxesFor(callerId, entry.memberId, entry.outbox)),
+    // Those this phone says it still holds, just as they are kept here, are named and not sent.
+    ...withoutHeld(
+      loaded.flatMap((entry) => boxesFor(callerId, entry.memberId, entry.outbox)),
+      request.data.held,
+    ),
     ...(direct.length > 0 ? { push: direct } : {}),
     ...(services.includes('forwarded') ? { forwards: true } : {}),
     // Routes are kept apart from these boxes: `POST /v2/groups/{id}/trails`.

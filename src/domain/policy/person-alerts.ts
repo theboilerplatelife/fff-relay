@@ -13,10 +13,14 @@ import { batteryStep } from './battery-alerts'
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
-/** Whether either of a person's alerts is on. */
+/** Whether any of a person's alerts is on. */
 export function isPersonWatched(choice: PersonAlerts): boolean {
-  return choice.lowBattery === true || choice.quietHours !== undefined
+  return isPhoneWatched(choice) || choice.stops === true
 }
+
+/** Whether an alert about their phone is on: a low battery, or gone quiet. */
+const isPhoneWatched = (choice: PersonAlerts): boolean =>
+  choice.lowBattery === true || choice.quietHours !== undefined
 
 /**
  * Whether this phone's person may see `member`'s location, by the member list: never their own,
@@ -172,7 +176,7 @@ export function judgePeople(
 
   for (const member of members) {
     const choice = people.find((c) => c.memberId === member.id)
-    if (!choice || !maySee(members, member)) continue
+    if (!choice || !isPhoneWatched(choice) || !maySee(members, member)) continue
     const previous = before.find((h) => h.memberId === member.id)
     const judged = judgePerson(choice, member, previous, now)
     if (!judged) continue

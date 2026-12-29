@@ -8,7 +8,7 @@ import {
 } from '../constants'
 import type { MemberId } from '../schemas/crypto.schema'
 import type { Geofence } from '../schemas/geofence.schema'
-import type { SharedStop } from '../schemas/stop.schema'
+import type { SharedStop, SharedStopName } from '../schemas/stop.schema'
 import type {
   PlaceVisit,
   SeenMember,
@@ -30,8 +30,10 @@ export interface ToldVisits {
    * arrival), not when (`PlaceVisit.approx`). The phone that reads it knows which from the kind.
    */
   readonly approx: number[]
-  /** Their stops of the last day, where they are told (`stopsToShare`). */
+  /** Their stops of the last day, where they are told (`stopsToTell`). */
   readonly stops?: SharedStop[]
+  /** What they call those of `stops` they named (`stopNamesToShare`). */
+  readonly stopNames?: SharedStopName[]
 }
 
 /**
@@ -118,8 +120,10 @@ export interface HeardVisits {
   readonly visits: readonly SharedVisit[] | undefined
   /** The place in `visits` of each not exactly dated (`ToldVisits.approx`); none from older builds. */
   readonly approx?: readonly number[] | undefined
-  /** Their stops of the last day (`stopsToShare`), told with visits; none from older builds. */
+  /** Their stops of the last day (`stopsToTell`), told with visits; none from older builds. */
   readonly stops?: readonly SharedStop[] | undefined
+  /** What they call those they named; none from older builds. */
+  readonly stopNames?: readonly SharedStopName[] | undefined
 }
 
 const sameVisit = (a: PlaceVisit, b: PlaceVisit) =>

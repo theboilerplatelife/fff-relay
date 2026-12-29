@@ -69,6 +69,39 @@ describe('relay → sync', () => {
     expect(response.inbox.map((item) => item.ciphertext)).toEqual(['forMe'])
   })
 
+  it('a box the phone says it holds, just as it is kept → named, not sent; else sent', async () => {
+    await test.connect(admin).sync(groupId, put('profile', { [bob.id]: 'name' }))
+    const [box] = (await test.connect(bob).sync(groupId, nothing)).inbox
+    const held = { from: admin.id, kind: 'profile' as const, mark: 'name' }
+    const holding = (...boxes: (typeof held)[]) =>
+      test.connect(bob).sync(groupId, { ...nothing, held: boxes })
+
+    const same = await holding(held)
+    expect(same.inbox).toEqual([])
+    expect(same.unchanged).toEqual([{ from: admin.id, kind: 'profile' }])
+
+    const others = [
+      { ...held, from: carol.id },
+      { ...held, mark: 'an older name' },
+    ]
+    for (const other of others) {
+      const answer = await holding(other)
+      expect(answer.inbox).toEqual([box])
+      expect(answer).not.toHaveProperty('unchanged')
+    }
+  })
+
+  it('a paused phone, its location already gone → nothing is written', async () => {
+    const paused = { ...nothing, drop: ['location' as const] }
+    await test.connect(admin).sync(groupId, put('location', { [bob.id]: 'here' }))
+    await test.connect(admin).sync(groupId, paused)
+    expect((await test.connect(bob).sync(groupId, nothing)).inbox).toEqual([])
+
+    const writes = [jest.spyOn(test.store, 'set'), jest.spyOn(test.store, 'delete')]
+    await test.connect(admin).sync(groupId, paused)
+    for (const write of writes) expect(write).not.toHaveBeenCalled()
+  })
+
   it('box addressed to a non-member → not stored', async () => {
     const outsider = createDevice()
     await test.connect(admin).sync(groupId, put('profile', { [outsider.id]: 'x', [bob.id]: 'y' }))

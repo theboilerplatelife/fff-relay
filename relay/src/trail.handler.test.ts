@@ -152,6 +152,21 @@ describe('relay → routes', () => {
     expect((await exchange(admin, { want: [createDevice().id, carol.id] })).trails).toEqual([])
   })
 
+  it('a route asked for → its sender’s location is read without waiting for the route', async () => {
+    await report(bob, [admin])
+    await exchange(bob, { put: routeOf(bob, [admin]), want: [] })
+    const { get } = test.store
+    let locationRead: () => void = () => undefined
+    const asked = new Promise<void>((resolve) => (locationRead = resolve))
+    jest.spyOn(test.store, 'get').mockImplementation(async (key) => {
+      if (key.startsWith('outbox/')) locationRead()
+      // Never answered, were the location read only after it.
+      if (key.startsWith('trail/')) await asked
+      return get(key)
+    })
+    expect((await exchange(admin, { want: [bob.id] })).trails).toHaveLength(1)
+  })
+
   it('the same member asked for twice → their route comes once', async () => {
     await report(bob, [admin])
     await exchange(bob, { put: routeOf(bob, [admin]), want: [] })

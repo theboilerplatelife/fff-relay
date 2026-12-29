@@ -66,8 +66,15 @@ function begin(fix: Location, previousAt: number | undefined): StayCandidate {
   }
 }
 
+/** A stay's name, where its person picked one while it was under way, and how it was picked. */
+const nameOf = ({ name, named }: StayCandidate) => ({
+  ...(name ? { name } : {}),
+  ...(named ? { named } : {}),
+})
+
 /** A stay with `fix` in it: its middle moved by the fix's share, and seen there until then. */
-function absorb({ center, since, startApprox, count, name }: StayCandidate, fix: Location): Stay {
+function absorb(stay: StayCandidate, fix: Location): Stay {
+  const { center, since, startApprox, count } = stay
   const total = count + 1
   const latitude = center.latitude + (fix.coordinates.latitude - center.latitude) / total
   const longitude = center.longitude + (fix.coordinates.longitude - center.longitude) / total
@@ -77,7 +84,7 @@ function absorb({ center, since, startApprox, count, name }: StayCandidate, fix:
     ...(startApprox ? { startApprox } : {}),
     lastAt: fix.recordedAt,
     count: total,
-    ...(name ? { name } : {}),
+    ...nameOf(stay),
   }
 }
 
@@ -99,7 +106,7 @@ function stopOf(stay: StayCandidate, leftAfter: boolean): Stop {
     end: stay.lastAt,
     ...(stay.startApprox ? { startApprox: stay.startApprox } : {}),
     ...(leftAfter ? { endApprox: 'after' as const } : {}),
-    ...(stay.name ? { name: stay.name } : {}),
+    ...nameOf(stay),
   }
 }
 
@@ -223,17 +230,4 @@ export function stopsNow(state: VisitState, places: readonly PlaceArea[]): Stop[
     all = [...stops, { ...stopOf(stay, false), open: true }]
   }
   return all.filter((stop) => !isInPlace(stop.at, places))
-}
-
-/**
- * This phone's stops with the one that began at `start` called `name`: an ended one, or the stay
- * under way, which keeps the name when it becomes one. Where none began then, as they are.
- */
-export function withStopName(state: VisitState, start: string, name: string): VisitState {
-  const stops = state.stops ?? []
-  if (stops.some((stop) => stop.start === start)) {
-    return { ...state, stops: stops.map((s) => (s.start === start ? { ...s, name } : s)) }
-  }
-  const { stay } = state
-  return stay?.since === start ? { ...state, stay: { ...stay, name } } : state
 }

@@ -50,12 +50,6 @@ export async function deletePushRecord(
   await store.delete(keyOf(groupId, memberId))
 }
 
-/** The members of a group who asked to be woken. */
-export async function listPushMembers(store: RelayStore, groupId: GroupId): Promise<string[]> {
-  const prefix = `${PUSH_PREFIX}${groupId}/`
-  return (await store.list(prefix)).map((key) => key.slice(prefix.length))
-}
-
 /** Forgets where to wake everyone in the group for whom `keep` is false. */
 export async function purgePushRecords(
   store: RelayStore,

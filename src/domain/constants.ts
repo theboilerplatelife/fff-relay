@@ -107,6 +107,13 @@ export const CALL_CARRY_MS = 60 * 60 * 1000
  * comes to 1,572 bytes, and `padding.test.ts` holds it to this.
  */
 export const LOCATION_BOX_BYTES = 1_664
+/**
+ * How much of a location box its `body` may take: the box less what every message says around it
+ * (who, to whom, in which group and when), which `padding.test.ts` holds this to. The names of
+ * stops go in what room is left, so that no name makes a box longer than the rest
+ * (`fittingStopNames`).
+ */
+export const LOCATION_BODY_BYTES = LOCATION_BOX_BYTES - 217
 
 /** At or below this, and not charging, a battery is low: shown in red, and a low-battery alert. */
 export const LOW_BATTERY_PERCENT = 15

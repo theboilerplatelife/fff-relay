@@ -31,22 +31,27 @@ async function sharesLocationWith(
   )
 }
 
-/** `from`'s route box for the caller, if it is still served, or none. */
+/**
+ * `from`'s route box for the caller, if it is still served, or none. Whether it may be is read at
+ * the same time as the route, not after it: someone is waiting for it, with a History open.
+ */
 async function routeFor(
   context: RelayContext,
   groupId: GroupId,
   from: MemberId,
   callerId: MemberId,
 ): Promise<TrailItem[]> {
-  const record = await loadTrailRecord(context.store, groupId, from)
+  const [record, shares] = await Promise.all([
+    loadTrailRecord(context.store, groupId, from),
+    sharesLocationWith(context, groupId, from, callerId),
+  ])
   if (record === null) return []
   if (!isLive(record.expiresAt, context.now())) {
     await deleteTrailRecord(context.store, groupId, from)
     return []
   }
   const box = record.boxes[callerId]
-  if (box === undefined) return []
-  if (!(await sharesLocationWith(context, groupId, from, callerId))) return []
+  if (box === undefined || !shares) return []
   return [{ from, ...box, writtenAt: record.writtenAt }]
 }
 

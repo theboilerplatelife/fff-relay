@@ -17,8 +17,11 @@ import type { PushSender } from '../push/sender'
 import type { Relay, RelayResponse } from '../relay'
 import type { RelayStore } from '../store'
 import { createMemoryStore } from '../stores/memory.store'
+import { rememberingCrypto } from './remembering-crypto'
 
-export const crypto = createNobleCrypto((length) => new Uint8Array(randomBytes(length)))
+export const crypto = rememberingCrypto(
+  createNobleCrypto((length) => new Uint8Array(randomBytes(length))),
+)
 export const RELAY_URL = 'https://relay.test'
 export const START = '2026-11-29T10:00:00.000Z'
 const MS_PER_HOUR = 60 * 60 * 1000

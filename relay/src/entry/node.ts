@@ -5,7 +5,7 @@ import { fetchPost } from '../push/transport'
 import { DEFAULT_IDLE_DAYS } from '../idle'
 import { createRelay } from '../relay'
 import { createFileStore } from '../stores/file.store'
-import { setting } from './setting'
+import { setting, textSetting } from './setting'
 import { handleWebRequest } from './web'
 
 const DEFAULT_PORT = 8787
@@ -16,7 +16,7 @@ const DEFAULT_DATA_DIR = './fff-relay-data'
 async function main(): Promise<void> {
   const port = setting(process.env['PORT'], DEFAULT_PORT)
   const relay = createRelay({
-    store: await createFileStore(process.env['FFF_DATA_DIR'] ?? DEFAULT_DATA_DIR),
+    store: await createFileStore(textSetting(process.env['FFF_DATA_DIR'], DEFAULT_DATA_DIR)),
     maxGroups: setting(process.env['FFF_MAX_GROUPS'], DEFAULT_MAX_GROUPS),
     idleDays: setting(process.env['FFF_IDLE_DAYS'], DEFAULT_IDLE_DAYS),
     now: () => new Date(),
