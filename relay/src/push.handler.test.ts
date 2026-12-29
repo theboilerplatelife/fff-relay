@@ -321,9 +321,24 @@ describe('relay → wake-ups', () => {
     expect(push.woken).toEqual([FCM])
   })
 
+  it('a new location → reads only its readers’ push records, and lists none', async () => {
+    await register(bob, FCM)
+    const get = jest.spyOn(test.store, 'get')
+    const list = jest.spyOn(test.store, 'list')
+    await report(admin, [bob])
+    const read = get.mock.calls.map(([key]) => key).filter((key) => key.startsWith('push/'))
+    expect(read).toEqual([`push/${groupId}/${bob.id}`])
+    expect(list).not.toHaveBeenCalled()
+    expect(push.woken).toEqual([FCM])
+  })
+
   it('storage failing while waking → the sync still succeeds, its boxes stored', async () => {
     await register(bob, FCM)
-    jest.spyOn(test.store, 'list').mockRejectedValueOnce(new Error('storage unavailable'))
+    const { get } = test.store
+    jest.spyOn(test.store, 'get').mockImplementation(async (key) => {
+      if (key.startsWith('push/')) throw new Error('storage unavailable')
+      return get(key)
+    })
     await expect(report(admin, [bob])).resolves.toMatchObject({ inbox: [] })
     expect(await test.store.get(`outbox/${groupId}/${admin.id}`)).toContain(bob.id)
     expect(push.woken).toEqual([])

@@ -4,12 +4,7 @@ import { provenAmong } from './auth'
 import type { Caller } from './auth'
 import { fail } from './errors'
 import { requireGroup } from './group.repository'
-import {
-  deletePushRecord,
-  listPushMembers,
-  loadPushRecord,
-  savePushRecord,
-} from './push.repository'
+import { deletePushRecord, loadPushRecord, savePushRecord } from './push.repository'
 import type { PushRecord } from './push.repository'
 import type { PushSender } from './push/sender'
 import type { RelayContext } from './relay'
@@ -83,7 +78,8 @@ async function wakeMember(
 
 /**
  * Wakes each of `recipients` who asked to be woken, at most once every
- * `WAKE_MIN_INTERVAL_MS`. A token the push service says is gone is forgotten.
+ * `WAKE_MIN_INTERVAL_MS`. A token the push service says is gone is forgotten. Each one's record is
+ * read outright: listing who has one first would be one more trip to the store, before the others.
  */
 export async function wakeMembers(
   context: RelayContext,
@@ -92,10 +88,5 @@ export async function wakeMembers(
 ): Promise<void> {
   const sender = context.push
   if (!sender || recipients.length === 0) return
-  const registered = new Set(await listPushMembers(context.store, groupId))
-  await Promise.all(
-    recipients
-      .filter((memberId) => registered.has(memberId))
-      .map((memberId) => wakeMember(context, sender, groupId, memberId)),
-  )
+  await Promise.all(recipients.map((memberId) => wakeMember(context, sender, groupId, memberId)))
 }

@@ -33,6 +33,16 @@ export function plainName(name: string | null | undefined): string | null {
   return plain === '' ? null : plain
 }
 
+/** A name cut to `most` characters, never through the middle of one that takes two, as an emoji. */
+export function cutName(name: string, most: number): string {
+  let kept = ''
+  for (const character of name) {
+    if (kept.length + character.length > most) break
+    kept += character
+  }
+  return kept.trimEnd()
+}
+
 /**
  * Every code point Unicode says a reader should not see (Default_Ignorable_Code_Point), the
  * joiners `plainName` keeps for display among them, and the blank Braille cell: a name that

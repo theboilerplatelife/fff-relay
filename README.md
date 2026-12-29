@@ -143,7 +143,7 @@ All routes are under `/v2`. Apart from `health` and `forward`, every request nam
 | `POST /groups`               | owner   | Create a group from its first signed roster                                |
 | `PUT /groups/:id/roster`     | admin   | Replace the roster with a newer one the caller signed                      |
 | `POST /groups/:id/join`      | invitee | Present an admission signed by an invite                                   |
-| `POST /groups/:id/sync`      | member  | Publish boxes and collect boxes addressed to you                           |
+| `POST /groups/:id/sync`      | member  | Publish boxes and collect those addressed to you that you don't hold yet   |
 | `PUT /groups/:id/push`       | member  | Set or clear where to wake your phone                                      |
 | `POST /forward`              | a relay | Have a phone woken from its sealed push token (FFF's only)                 |
 | `POST /groups/:id/photos`    | member  | Set or remove your photo, and fetch the photos you ask for                 |

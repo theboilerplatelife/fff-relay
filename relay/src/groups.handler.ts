@@ -163,11 +163,14 @@ export async function replaceRoster(
     const admission = openSigned(signed, admissionSchema, () => true)
     if (admission) current.add(admission.memberId)
   }
-  await purgeOutboxes(context.store, groupId, (memberId) => current.has(memberId))
-  await purgePushRecords(context.store, groupId, (memberId) => current.has(memberId))
-  await purgePhotoRecords(context.store, groupId, (memberId) => current.has(memberId))
-  await purgePairKeys(context.store, groupId, (memberId) => current.has(memberId))
-  await purgeTrailRecords(context.store, groupId, (memberId) => current.has(memberId))
+  // Each clears records of its own kind, so all at once: someone is waiting, for an invite link
+  // or to see a change made.
+  const isCurrent = (memberId: string) => current.has(memberId)
+  await Promise.all(
+    [purgeOutboxes, purgePushRecords, purgePhotoRecords, purgePairKeys, purgeTrailRecords].map(
+      (purge) => purge(context.store, groupId, isCurrent),
+    ),
+  )
   const tag = stateTag(roster.version, kept.admissions.length, next.charterVersion)
   return { have: tag, group: stateOf(kept) }
 }

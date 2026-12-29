@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { MAX_EPOCH_MINUTES, MAX_STOP_MINUTES, MAX_STOP_NAME_LENGTH } from '../where-been.constants'
+import {
+  MAX_EPOCH_MINUTES,
+  MAX_SHARED_STOPS,
+  MAX_SHARED_STOP_NAME_LENGTH,
+  MAX_STOP_MINUTES,
+  MAX_STOP_NAME_LENGTH,
+} from '../where-been.constants'
 import { timestampSchema } from './common.schema'
 
 /** A point on the map, without how sure the phone was of it: where a stop or a stay is. */
@@ -8,6 +14,16 @@ export const spotSchema = z.object({
   longitude: z.number().min(-180).max(180),
 })
 export type Spot = z.infer<typeof spotSchema>
+
+/**
+ * A name a stop was given, from what is there (`stopChoicesUseCase`): a `place` picked as where
+ * its person was, or the `address` nearby.
+ */
+export const stopNameSchema = z.object({
+  name: z.string().min(1).max(MAX_STOP_NAME_LENGTH),
+  named: z.enum(['place', 'address']),
+})
+export type StopName = z.infer<typeof stopNameSchema>
 
 /**
  * Somewhere a phone stayed within `STOP_RADIUS_METERS` for `STOP_MIN_MS` or more, outside the
@@ -24,14 +40,24 @@ export const stopSchema = z.object({
   /** Still there, as of `end`: the stay goes on. */
   open: z.literal(true).optional(),
   /**
-   * What the phone's own geocoder called the spot, asked once, on a tap of "What's here?"
-   * (`nameStopUseCase`), and kept on this phone only; `NO_STOP_NAME` where it found none.
+   * What this phone's person calls the spot, picked from what "What's here?" found there
+   * (`nameStopUseCase`).
    */
-  name: z.string().min(1).max(MAX_STOP_NAME_LENGTH).optional(),
+  name: stopNameSchema.shape.name.optional(),
+  /**
+   * How `name` was picked. Absent on one kept by a build that asked the phone's geocoder for a
+   * single name and said it was never sent: such a name stays on this phone (`stopNamesToShare`).
+   */
+  named: stopNameSchema.shape.named.optional(),
+  /** On another member's stop: what that member calls it, as their phone told it. */
+  told: stopNameSchema.optional(),
 })
 export type Stop = z.infer<typeof stopSchema>
 
-/** What a stop is called where the geocoder found no name for it: kept, so it is not asked again. */
+/**
+ * What a build from before places were offered kept as a stop's name where it found none: read as
+ * no name (`stopCalled`), and no longer written.
+ */
 export const NO_STOP_NAME = 'No name found'
 
 /** A stay under way: where its locations centre, from when, until the last seen in it. */
@@ -44,6 +70,7 @@ export const stayCandidateSchema = z.object({
   count: z.number().int().positive(),
   /** What the spot is called, where its person asked while it was under way (`Stop.name`). */
   name: stopSchema.shape.name,
+  named: stopSchema.shape.named,
 })
 export type StayCandidate = z.infer<typeof stayCandidateSchema>
 
@@ -77,3 +104,18 @@ export const sharedStopSchema = z.tuple([
   z.number().int().min(0).max(255),
 ])
 export type SharedStop = z.infer<typeof sharedStopSchema>
+
+/**
+ * A name its person picked for one of the stops in the same message: which, by its place in
+ * `stops`, 1 for a place and 0 for an address, and the name.
+ */
+export const sharedStopNameSchema = z.tuple([
+  z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_SHARED_STOPS - 1),
+  z.union([z.literal(0), z.literal(1)]),
+  z.string().min(1).max(MAX_SHARED_STOP_NAME_LENGTH),
+])
+export type SharedStopName = z.infer<typeof sharedStopNameSchema>

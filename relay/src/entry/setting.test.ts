@@ -1,4 +1,4 @@
-import { setting } from './setting'
+import { setting, textSetting } from './setting'
 
 describe('relay → a number from the environment', () => {
   it('a whole number of zero or more → that number', () => {
@@ -16,5 +16,17 @@ describe('relay → a number from the environment', () => {
     expect(setting('-1', 90)).toBe(90)
     expect(setting('1.5', 90)).toBe(90)
     expect(setting('ninety', 90)).toBe(90)
+  })
+})
+
+describe('relay → text from the environment', () => {
+  it('given → as it was given', () => {
+    expect(textSetting('/data/relay', './here')).toBe('/data/relay')
+  })
+
+  it('unset, or set to nothing → the default', () => {
+    expect(textSetting(undefined, './here')).toBe('./here')
+    expect(textSetting('', './here')).toBe('./here')
+    expect(textSetting('  ', './here')).toBe('./here')
   })
 })

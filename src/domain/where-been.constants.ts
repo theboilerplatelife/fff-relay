@@ -27,8 +27,18 @@ export const STOP_FIX_ACCURACY_METERS = 150
 export const MAX_EPOCH_MINUTES = 100_000_000
 /** The longest a shared stop says it lasted, in minutes: as long as visits are kept. */
 export const MAX_STOP_MINUTES = 7 * 24 * 60
-/** The longest name a stop is kept under, as the phone's geocoder gave it. */
+/** The longest name a stop is kept under, as the phone's search gave it. */
 export const MAX_STOP_NAME_LENGTH = 120
+/** The longest name a location message tells for a stop: a longer one is told cut to this. */
+export const MAX_SHARED_STOP_NAME_LENGTH = 60
+/**
+ * How far from the middle of a stop a place may be and still be offered as its name: a little
+ * past how far a stay may wander (`STOP_RADIUS_METERS`), since a map puts a big shop's name in
+ * its middle, and people stay by its door.
+ */
+export const NEAR_STOP_METERS = 200
+/** The most places offered as a stop's name, the nearest first: a busy street has dozens. */
+export const MAX_STOP_CHOICES = 20
 /** The most stops a phone keeps of its own: more than a busy week. */
 export const MAX_KEPT_STOPS = 200
 /** The most stops one location message carries: the newest of the last day. */

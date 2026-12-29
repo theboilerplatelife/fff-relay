@@ -12,6 +12,8 @@ import { groupIdSchema, memberIdSchema, randomIdSchema } from './crypto.schema'
 import { geofenceEventSchema } from './geofence.schema'
 import { batterySchema } from './location.schema'
 import { displayNameSchema } from './member.schema'
+import { stopEventSchema, stopHeardSchema } from './stop-alert.schema'
+import { stopNameSchema } from './stop.schema'
 
 const placeIdsSchema = z.array(randomIdSchema).max(MAX_GEOFENCES)
 
@@ -72,13 +74,16 @@ export const quietHoursSchema = z.literal(QUIET_HOURS)
 export type QuietHours = z.infer<typeof quietHoursSchema>
 
 /**
- * The alerts this person turned on for one other member: a low battery, and gone quiet after how
- * many hours. Kept on this device only, like the places they watch.
+ * The alerts this person turned on for one other member: a low battery, gone quiet after how many
+ * hours, and their stops, and whether those alerts say where, which has each stop's spot looked up
+ * by itself (`stopNames`). Kept on this device only, like the places they watch.
  */
 export const personAlertsSchema = z.object({
   memberId: memberIdSchema,
   lowBattery: z.literal(true).optional(),
   quietHours: quietHoursSchema.optional(),
+  stops: z.literal(true).optional(),
+  stopNames: z.literal(true).optional(),
 })
 export type PersonAlerts = z.infer<typeof personAlertsSchema>
 
@@ -124,6 +129,8 @@ export const alertStateSchema = z.object({
   people: z.array(personAlertsSchema).max(MAX_GROUP_MEMBERS).optional(),
   /** What was last heard from each of them this device may see. Absent while there is nothing. */
   heard: z.array(personHeardSchema).max(MAX_GROUP_MEMBERS).optional(),
+  /** The latest stop of each of them whose stops are alerted about. Absent while there is none. */
+  stops: z.array(stopHeardSchema).max(MAX_GROUP_MEMBERS).optional(),
   /** What this device keeps for calls, alerts on or not. Absent until there is any. */
   calls: callsStateSchema.optional(),
 })
@@ -168,6 +175,16 @@ export type QuietEvent = z.infer<typeof quietEventSchema>
 export const quietAlertSchema = quietEventSchema.extend(alertNameShape)
 export type QuietAlert = z.infer<typeof quietAlertSchema>
 
+/** A stop to tell of, ready to show: with the member's name, and where, if asked for. */
+export const stopAlertSchema = stopEventSchema.extend(alertNameShape).extend({
+  /**
+   * Where it was, for someone who asked for that: the name the stop goes by on this phone
+   * (`stopCalled`), or its address. Null otherwise, and where none was found.
+   */
+  where: stopNameSchema.extend({ byThem: z.boolean() }).nullable(),
+})
+export type StopAlert = z.infer<typeof stopAlertSchema>
+
 /**
  * Which group a notification is about: its id, which the notification keeps so that a tap on it
  * opens that group, and, on a phone in more than one group, its name, on one line with nothing
@@ -193,12 +210,15 @@ export const setPlaceAlertInputSchema = z.object({
 })
 export type SetPlaceAlertInput = z.infer<typeof setPlaceAlertInputSchema>
 
-/** Turning one member's low-battery and gone-quiet alerts on or off for this person. */
+/** Turning one member's alerts on or off for this person. */
 export const setPersonAlertsInputSchema = z.object({
   memberId: memberIdSchema,
   lowBattery: z.boolean(),
   /** After how many hours of silence to tell; null for no gone-quiet alert. */
   quietHours: quietHoursSchema.nullable(),
+  stops: z.boolean(),
+  /** Whether a stop's alert says where; nothing while `stops` is off. */
+  stopNames: z.boolean(),
   /** Turned on while the screen says the relay may then wake this phone, which is agreeing to it. */
   allowWake: z.boolean().optional(),
 })

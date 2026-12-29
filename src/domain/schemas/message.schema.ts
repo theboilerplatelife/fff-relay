@@ -11,7 +11,7 @@ import { lookSchema, memberLookSchema } from './look.schema'
 import { locationSchema, sharedBatterySchema } from './location.schema'
 import { displayNameSchema, memberNameSchema } from './member.schema'
 import { photoSchema } from './photo.schema'
-import { sharedStopSchema } from './stop.schema'
+import { sharedStopNameSchema, sharedStopSchema } from './stop.schema'
 import { sharedVisitSchema } from './visit.schema'
 
 /**
@@ -166,6 +166,8 @@ export const messageSchema = z.discriminatedUnion('kind', [
     // when there is none; a build from before it drops it and shows those times as they are.
     // `call` came after that: "I'm OK" or "I need help", for an hour after the tap (`callOf`).
     // `stops` came after that: the newest of the last day, where visits are told and with them.
+    // `stopNames` came after that: what the sender calls those of `stops` they named, as many as
+    // fit in the box (`fittingStopNames`); a build from before it drops it.
     body: z.object({
       location: locationSchema,
       visits: z.array(sharedVisitSchema).max(MAX_SHARED_VISITS).optional(),
@@ -183,6 +185,7 @@ export const messageSchema = z.discriminatedUnion('kind', [
         .optional(),
       call: sharedCallSchema.optional(),
       stops: z.array(sharedStopSchema).max(MAX_SHARED_STOPS).optional(),
+      stopNames: z.array(sharedStopNameSchema).max(MAX_SHARED_STOPS).optional(),
     }),
   }),
   z.object({

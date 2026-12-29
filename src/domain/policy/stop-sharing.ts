@@ -1,5 +1,5 @@
 import { MAX_CLOCK_SKEW_MS, VISIT_RETENTION_DAYS, VISIT_SHARE_HOURS } from '../constants'
-import type { SharedStop, Stop } from '../schemas/stop.schema'
+import type { SharedStop, SharedStopName, Stop, StopName } from '../schemas/stop.schema'
 import { STOP_FLAG } from '../schemas/stop.schema'
 import type { SeenMember, SeenVisits } from '../schemas/visit.schema'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../where-been.constants'
 import { distanceMeters } from './place-presence'
 import type { PlaceArea } from './place-presence'
+import { renamed, toldStopName } from './stop-names'
 import { isInPlace } from './stops'
 import type { HeardVisits } from './visit-sharing'
 
@@ -61,22 +62,21 @@ export function fromSharedStop([latE4, lngE4, minute, minutes, flags]: SharedSto
 }
 
 /**
- * What a member's location message tells of their stops (`stopsNow`): those still under way or
- * ended in the last `VISIT_SHARE_HOURS`, the newest `MAX_SHARED_STOPS`. `sharedFrom` is the latest
- * of when they last turned sharing back on and when their phone began to note stops: one that
- * began before then is not told, nor any part of it.
+ * The stops a member's location message tells (`stopsNow`): those still under way or ended in the
+ * last `VISIT_SHARE_HOURS`, the newest `MAX_SHARED_STOPS`. `sharedFrom` is the latest of when they
+ * last turned sharing back on and when their phone began to note stops: one that began before
+ * then is not told, nor any part of it.
  */
-export function stopsToShare(
+export function stopsToTell(
   stops: readonly Stop[],
   sharedFrom: string | undefined,
   now: Date,
-): SharedStop[] {
+): Stop[] {
   const since = now.getTime() - VISIT_SHARE_HOURS * MS_PER_HOUR
   const from = sharedFrom === undefined ? -Infinity : Date.parse(sharedFrom)
   return stops
     .filter((stop) => Date.parse(stop.end) >= since && Date.parse(stop.start) >= from)
     .slice(-MAX_SHARED_STOPS)
-    .map(toSharedStop)
 }
 
 /** Stops still kept: none ended longer ago than visits are kept, nor in one of the places. */
@@ -94,16 +94,25 @@ function kept(stops: readonly Stop[], places: readonly PlaceArea[] | null, now: 
  */
 const sameSpot = (a: Stop, b: Stop) => distanceMeters(a.at, b.at) <= STOP_RADIUS_METERS
 
+/** When a stop was. */
+type StopTimes = Pick<Stop, 'start' | 'end'>
+
 /**
  * Whether a stop held and one now told are the same stop: they began at the same time, or their
  * times overlap, which two stops of one person cannot. A stay longer than a shared stop may say
  * is told cut to its last `MAX_STOP_MINUTES`, so its start moves on with every message.
  */
-function isSameStop(held: Stop, told: Stop): boolean {
+export function isSameStop(held: StopTimes, told: StopTimes): boolean {
   if (held.start === told.start) return true
   return (
     Date.parse(held.start) < Date.parse(told.end) && Date.parse(told.start) < Date.parse(held.end)
   )
+}
+
+/** What one message told of stops: which, and what their person calls those they named. */
+interface ToldStops {
+  readonly stops: readonly SharedStop[]
+  readonly names: readonly SharedStopName[] | undefined
 }
 
 /**
@@ -112,19 +121,24 @@ function isSameStop(held: Stop, told: Stop): boolean {
  * beside those it already held, so that a week is built up from the days each message tells. One
  * that begins in the future is dropped.
  */
-function withTold(held: readonly Stop[], told: readonly SharedStop[], now: Date): Stop[] {
+function withTold(held: readonly Stop[], told: ToldStops, now: Date): Stop[] {
   const latest = now.getTime() + MAX_CLOCK_SKEW_MS
-  // A name this phone looked up for the spot stays with it, while it is the same stop there, so
-  // that it is asked for once.
-  const named = (stop: Stop) => {
+  // A name picked on this phone for the spot stays with it, while it is the same stop there; so
+  // does what its person calls it, where this message had no room to say it again.
+  const named = (stop: Stop, index: number) => {
     const before = held.find((h) => isSameStop(h, stop) && sameSpot(h, stop))
-    return before?.name ? { ...stop, name: before.name } : stop
+    const theirs = toldStopName(told.names, index) ?? before?.told
+    return {
+      ...stop,
+      ...(before?.name ? { name: before.name } : {}),
+      ...(before?.named ? { named: before.named } : {}),
+      ...(theirs ? { told: theirs } : {}),
+    }
   }
   // Checked as the number told, before it is made a date: a time no date can hold would throw.
-  const stops = told
-    .filter(([, , minute]) => minute * MS_PER_MINUTE <= latest)
-    .map(fromSharedStop)
-    .map(named)
+  const stops = told.stops.flatMap((shared, index) =>
+    shared[2] * MS_PER_MINUTE <= latest ? [named(fromSharedStop(shared), index)] : [],
+  )
   const others = held.filter((stop) => !stops.some((known) => isSameStop(stop, known)))
   return [...others, ...stops]
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
@@ -158,25 +172,28 @@ export function keepSeenStops(
     const held = previous?.stops ?? []
     const message = heard.find((h) => h.from === member.memberId)
     const taken = message !== undefined && previous?.heardAt !== member.heardAt
-    const told = taken && message.visits !== undefined ? (message.stops ?? []) : null
+    const told =
+      taken && message.visits !== undefined
+        ? { stops: message.stops ?? [], names: message.stopNames }
+        : null
     const stops = taken ? (told === null ? [] : withTold(held, told, now)) : held
     return withStops(member, kept(stops, places, now))
   })
   return { ...after, members }
 }
 
-/** What this phone holds of others' stops, with `memberId`'s that began at `start` called `name`. */
+/** What this phone holds of others' stops, with `memberId`'s that began at `start` called `given`. */
 export function withSeenStopName(
   state: SeenVisits,
   memberId: string,
   start: string,
-  name: string,
+  given: StopName,
 ): SeenVisits {
   const members = state.members.map((member) =>
     member.memberId === memberId
       ? withStops(
           member,
-          (member.stops ?? []).map((s) => (s.start === start ? { ...s, name } : s)),
+          (member.stops ?? []).map((s) => (s.start === start ? renamed(s, given) : s)),
         )
       : member,
   )

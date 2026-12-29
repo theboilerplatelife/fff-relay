@@ -29,9 +29,12 @@ export async function exchangePairKeys(
   const writtenAt = context.now().toISOString()
   // One for each recipient, the last given: two at once would only replace each other.
   const latest = new Map(put.filter((box) => others.includes(box.to)).map((b) => [b.to, b]))
-  for (const { to, keyId, ciphertext } of latest.values()) {
-    await savePairKey(context.store, groupId, callerId, to, { keyId, ciphertext, writtenAt })
-  }
+  // Each is kept under its own recipient, so all at once: someone new waits for them.
+  await Promise.all(
+    [...latest.values()].map(({ to, keyId, ciphertext }) =>
+      savePairKey(context.store, groupId, callerId, to, { keyId, ciphertext, writtenAt }),
+    ),
+  )
 
   const asked = want.filter(
     (w, i) =>

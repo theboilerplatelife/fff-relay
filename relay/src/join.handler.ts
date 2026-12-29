@@ -11,7 +11,7 @@ import { provenBy } from './auth'
 import type { Caller } from './auth'
 import { fail } from './errors'
 import { requireGroup, saveGroup, stateOf } from './group.repository'
-import type { GroupRecord } from './group.repository'
+import type { GroupRecord, LoadedGroup } from './group.repository'
 import type { RelayContext } from './relay'
 
 /** An admission that holds (`openAdmission`): signed with its invite's keys, for keys its own. */
@@ -26,7 +26,7 @@ function readAdmission(signed: HybridSigned): Admission {
 const JOIN_ATTEMPTS = 3
 
 /**
- * Admits the caller with their admission, or answers with the group as it is if they are in it
+ * Admits the caller to `group`, as it was read, with their admission, or answers with the group as it is if they are in it
  * already. Null when the group changed between reading it and storing the admission: nothing
  * was stored, and the join must be checked again against the group as it is now.
  */
@@ -34,10 +34,10 @@ async function tryJoin(
   context: RelayContext,
   callerId: MemberId,
   groupId: GroupId,
+  { record, verified, mark }: LoadedGroup,
   signed: HybridSigned,
   admission: Admission,
 ): Promise<GroupStateResponse | null> {
-  const { record, verified, mark } = await requireGroup(context.store, groupId)
   const unchanged = { have: verified.tag, group: stateOf(record) }
   if (verified.members.some((m) => m.id === callerId)) return unchanged
 
@@ -70,7 +70,7 @@ export async function joinGroup(
   groupId: GroupId,
   body: unknown,
 ): Promise<GroupStateResponse> {
-  await requireGroup(context.store, groupId)
+  let group = await requireGroup(context.store, groupId)
   const request = joinRequestSchema.safeParse(body)
   if (!request.success) return fail(400, 'bad_request', 'Expected a signed admission')
   const admission = readAdmission(request.data.admission)
@@ -81,8 +81,12 @@ export async function joinGroup(
   const callerId = provenBy(caller, admission.keys)
   // An admission is stored into the record it was checked against, or not at all: stored over a
   // member list or a list of admins that arrived meanwhile, it would put the older ones back.
+  // Only the first attempt goes by the group as read above: one that found it changed reads it
+  // again.
   for (let attempt = 0; attempt < JOIN_ATTEMPTS; attempt++) {
-    const joined = await tryJoin(context, callerId, groupId, request.data.admission, admission)
+    if (attempt > 0) group = await requireGroup(context.store, groupId)
+    const signed = request.data.admission
+    const joined = await tryJoin(context, callerId, groupId, group, signed, admission)
     if (joined) return joined
   }
   return fail(409, 'conflict', 'The group is changing. Try again in a moment.')

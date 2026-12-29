@@ -15,6 +15,7 @@ import {
   memberIdSchema,
   signedRosterSchema,
 } from './crypto.schema'
+import { heldBoxesSchema, unchangedBoxesSchema } from './held-box.schema'
 import { messageKindSchema } from './message.schema'
 import type { MessageKind } from './message.schema'
 import { keyIdSchema } from './pair-key.schema'
@@ -65,6 +66,7 @@ export const syncRequestSchema = z.object({
    * wakes as ever; a relay from before it drops it.
    */
   reporting: z.literal(true).optional(),
+  held: heldBoxesSchema,
 })
 export type SyncRequest = z.infer<typeof syncRequestSchema>
 
@@ -97,6 +99,7 @@ export const syncResponseSchema = z.object({
    * before it, which a phone then never asks; builds of the app from before it ignore it.
    */
   trails: z.boolean().optional(),
+  unchanged: unchangedBoxesSchema,
 })
 export type SyncResponse = z.infer<typeof syncResponseSchema>
 
