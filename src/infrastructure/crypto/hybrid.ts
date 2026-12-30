@@ -21,9 +21,9 @@ import type {
   SigningContext,
   SigningKeys,
 } from '@domain/index'
-import type { RandomBytes } from './random-bytes'
-import { utf8 } from './verify'
-import { joined, openFromXWing, sealToXWing } from './wake-seal'
+import { utf8, joined } from './verify'
+import { openFromXWing, sealToXWing } from './wake-seal'
+import type { RandomBytes } from './wake-seal'
 
 const SEED_BYTES = 32
 const ID_BYTES = 16
@@ -145,6 +145,24 @@ export function ownPairKeyFromSeed(seed: string): SealingKey {
     keyId: encodeBase64Url(expand(bytes, KEY_LABEL.ownPairKeyId).subarray(0, ID_BYTES)),
     key: encodeBase64Url(expand(bytes, KEY_LABEL.ownPairKey)),
   }
+}
+
+const ownStateKeys = new Map<string, string>()
+
+/**
+ * The key a phone seals what it keeps in its own storage with: expanded from its seed under a
+ * label of its own, and kept in memory, as the seed's other keys are (`secretKeys`), since a sync
+ * reads and writes that storage a dozen times.
+ */
+export function ownStateKeyFromSeed(seed: string): string {
+  const known = ownStateKeys.get(seed)
+  if (known !== undefined) return known
+  const key = encodeBase64Url(expand(decodeBase64Url(seed), KEY_LABEL.ownState))
+  if (ownStateKeys.size >= MAX_REMEMBERED) {
+    ownStateKeys.delete(ownStateKeys.keys().next().value ?? '')
+  }
+  ownStateKeys.set(seed, key)
+  return key
 }
 
 /**

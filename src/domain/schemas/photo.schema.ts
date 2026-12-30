@@ -6,7 +6,6 @@ import { keyIdSchema } from './pair-key.schema'
 
 /** Names one photo a member chose, so a phone can tell a new photo from one it already has. */
 export const photoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/)
-export type PhotoId = z.infer<typeof photoIdSchema>
 
 /** The most characters a photo's JPEG takes in base64. */
 const MAX_JPEG_BASE64_LENGTH = Math.ceil(MAX_PHOTO_BYTES / 3) * 4
@@ -29,14 +28,12 @@ export type Photo = z.infer<typeof photoSchema>
 export const ownPhotoSchema = photoSchema.extend({
   /**
    * The pair keys it was last sealed with, one for each member it was sealed for: it is sent again
-   * when someone joins, or when this phone renews the key it keeps for someone. Kept before pair
-   * keys, a photo has none, and is sent again once.
+   * when someone joins, or when this phone renews the key it keeps for someone.
    */
-  sentUnder: z.array(keyIdSchema).max(MAX_GROUP_MEMBERS).default([]),
+  sentUnder: z.array(keyIdSchema).max(MAX_GROUP_MEMBERS),
   /** When sending it last failed, or null. */
   failedAt: timestampSchema.nullable(),
 })
-export type OwnPhoto = z.infer<typeof ownPhotoSchema>
 
 /** Another member's photo as this device knows it: the id their profile names, and the JPEG. */
 export const knownPhotoSchema = z.object({

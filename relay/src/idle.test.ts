@@ -5,11 +5,9 @@ import {
   createTestRelay,
   newGroupRoster,
   signRoster,
+  KEY_ID,
 } from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
-
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 
 const HOURS_PER_DAY = 24
 const nothing = { have: null, put: [], drop: [] }
@@ -113,7 +111,7 @@ describe('relay → removing groups nobody uses', () => {
     idle = await createGroupWith(test, 1)
     const member = idle.members[0] ?? createDevice()
     await test.connect(member).sync(idle.groupId, profile(idle.admin.id))
-    const pairKey = { to: idle.admin.id, keyId: 'k'.repeat(22), ciphertext: 'key' }
+    const pairKey = { to: idle.admin.id, keyId: KEY_ID, ciphertext: 'key' }
     await test.connect(member).pairKeys(idle.groupId, { put: [pairKey], want: [] })
   })
 
@@ -296,8 +294,6 @@ describe('relay → removing groups nobody uses', () => {
     await createGroupWith(full, 0)
     await createGroupWith(full, 0)
     const admin = createDevice()
-    const { newGroupRoster, signRoster } =
-      jest.requireActual<typeof import('./testing/harness')>('./testing/harness')
     const create = () =>
       full.connect(admin).createGroup(signRoster(newGroupRoster(admin, full.now()), admin))
     await expect(create()).rejects.toMatchObject({ code: 'relay_full' })

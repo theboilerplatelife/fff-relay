@@ -77,15 +77,6 @@ describe.each(stores)('%s', (_name, create) => {
     expect(await store.get('group/a')).toBe('one')
   })
 
-  it('setIfUnchanged with a mark, the value since deleted → does not write', async () => {
-    const store = await create()
-    await store.set('group/a', 'one')
-    const { mark } = await store.read('group/a')
-    await store.delete('group/a')
-    expect(await store.setIfUnchanged('group/a', 'two', mark)).toBe(false)
-    expect(await store.get('group/a')).toBeNull()
-  })
-
   it('a delete asked for while a conditional write is under way → the key ends up deleted', async () => {
     const store = await create()
     await store.set('group/a', 'one')

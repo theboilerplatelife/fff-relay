@@ -17,6 +17,7 @@ import type {
   VisitState,
 } from '../schemas/visit.schema'
 import { visitOrder } from './place-visits'
+import { secondsOf } from './times'
 
 const MS_PER_HOUR = 60 * 60 * 1000
 const MS_PER_DAY = 24 * MS_PER_HOUR
@@ -76,8 +77,6 @@ export function visitsToShare(
     approx: told.flatMap((visit, index) => (visit.approx ? [index] : [])),
   }
 }
-
-const secondsOf = (at: string) => Math.floor(Date.parse(at) / MS_PER_SECOND)
 
 /**
  * What a location message says of its sender's last arrival or departure: which place, which of

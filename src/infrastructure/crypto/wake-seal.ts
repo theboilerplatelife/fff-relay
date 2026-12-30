@@ -5,7 +5,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { ml_kem768_x25519 } from '@noble/post-quantum/hybrid.js'
 import { HYBRID_BYTES, WAKE_LABEL, decodeBase64Url, encodeBase64Url } from '@domain/index'
 import type { WakeForwardingKey } from '@domain/index'
-import { utf8 } from './verify'
+import { utf8, joined } from './verify'
 
 // The one module the app and the relay share for sealing: the app seals a push token for FFF's
 // forwarder, and the forwarder, which runs the relay's code, opens it. So it imports nothing of
@@ -14,19 +14,8 @@ import { utf8 } from './verify'
 const SEED_BYTES = 32
 const NONCE_BYTES = 24
 
-/** A source of `length` cryptographically random bytes (`RandomBytes`, spelled out). */
-type Random = (length: number) => Uint8Array
-
-/** The byte strings one after another. */
-export function joined(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
-  let offset = 0
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.length
-  }
-  return out
-}
+/** A source of `length` cryptographically random bytes, injected into the crypto adapter. */
+export type RandomBytes = (length: number) => Uint8Array
 
 const boxKey = (sharedSecret: Uint8Array, label: string) =>
   hkdf(sha256, sharedSecret, undefined, utf8(label), SEED_BYTES)
@@ -42,7 +31,7 @@ export function sealToXWing(
   plaintext: string,
   publicKey: Uint8Array,
   label: string,
-  randomBytes: Random,
+  randomBytes: RandomBytes,
 ): string {
   const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(
     publicKey,
@@ -112,7 +101,7 @@ export function wakeForwarderKeys(seed: Uint8Array): WakeForwarderKeys {
 export function sealWakeToken(
   plaintext: string,
   forwarder: WakeForwardingKey,
-  randomBytes: Random,
+  randomBytes: RandomBytes,
 ): string {
   return sealToXWing(plaintext, decodeBase64Url(forwarder.publicKey), WAKE_LABEL.seal, randomBytes)
 }

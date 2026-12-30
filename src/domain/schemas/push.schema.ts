@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { HYBRID_BYTES } from '../protocol/hybrid'
 import { MAX_SEALED_WAKE_TOKEN_LENGTH } from '../wake.constants'
 import { timestampSchema } from './common.schema'
+import { BASE64URL_PATTERN, base64UrlOf, xWingPublicKeySchema } from './crypto.schema'
 
 /**
  * The push services a relay can wake phones through itself, as its sync answer lists them
@@ -32,14 +33,12 @@ export const expoPushTokenSchema = z.object({
 export type ExpoPushToken = z.infer<typeof expoPushTokenSchema>
 
 /** Names the forwarder's key a token was sealed to: 16 bytes of its fingerprint. */
-export const wakeKeyIdSchema = z
-  .string()
-  .regex(new RegExp(`^[A-Za-z0-9_-]{${String(Math.ceil((HYBRID_BYTES.wakeKeyId * 4) / 3))}}$`))
+export const wakeKeyIdSchema = base64UrlOf(HYBRID_BYTES.wakeKeyId)
 
 /** An X-Wing box only the forwarder can open, as unpadded base64url (`sealWakeToken`). */
 export const sealedWakeTokenSchema = z
   .string()
-  .regex(/^[A-Za-z0-9_-]+$/)
+  .regex(BASE64URL_PATTERN)
   .min(Math.ceil((HYBRID_BYTES.sealedWakeTokenOverhead * 4) / 3))
   .max(MAX_SEALED_WAKE_TOKEN_LENGTH)
 
@@ -82,11 +81,7 @@ export type WakeToken = z.infer<typeof wakeTokenSchema>
 /** The forwarder's public key, as built into the app, and its id. */
 export const wakeForwardingKeySchema = z.object({
   keyId: wakeKeyIdSchema,
-  publicKey: z
-    .string()
-    .regex(
-      new RegExp(`^[A-Za-z0-9_-]{${String(Math.ceil((HYBRID_BYTES.xWingPublicKey * 4) / 3))}}$`),
-    ),
+  publicKey: xWingPublicKeySchema,
 })
 export type WakeForwardingKey = z.infer<typeof wakeForwardingKeySchema>
 

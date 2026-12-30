@@ -13,7 +13,8 @@ const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/
 /** 16 bytes as unpadded base64url. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{22}$/
-const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/
+/** Any number of bytes as unpadded base64url. */
+export const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/
 
 /** An Ed25519 public key. */
 export const publicKeySchema = z.string().regex(KEY_PATTERN)
@@ -54,7 +55,7 @@ export const longCiphertextSchema = z
 export type Ciphertext = z.infer<typeof ciphertextSchema>
 
 /** Exactly `bytes` bytes as unpadded base64url. */
-function base64UrlOf(bytes: number) {
+export function base64UrlOf(bytes: number) {
   return z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${String(Math.ceil((bytes * 4) / 3))}}$`))
 }
 

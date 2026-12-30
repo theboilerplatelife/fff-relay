@@ -24,8 +24,6 @@ export interface CryptoProvider {
   randomId(): string
   /** Signs with Ed25519 alone, with the key the seed's bundle names `ed`. */
   sign(context: SigningContext, payload: string, seed: string): Signed
-  /** Checks an Ed25519 signature with a bundle's `ed` key. */
-  verify(context: SigningContext, signed: Signed, publicKey: string): boolean
   hash(text: string): string
   /** Six random words to lock a backup with (`BACKUP_PASSPHRASE_WORDS`). */
   newPassphrase(): string
@@ -60,7 +58,12 @@ export interface CryptoProvider {
    * a phone restored from a backup opens what it sealed before.
    */
   ownPairKey(seed: string): SealingKey
-  /** XChaCha20-Poly1305 under a pair key, with `associated` (what the box is) bound in. */
+  /**
+   * The key this phone seals what it keeps in its own storage with (`sealForSelf`): derived from
+   * its seed, and never sent to anyone.
+   */
+  ownStateKey(seed: string): string
+  /** XChaCha20-Poly1305 under a pair key, or this phone's own, with `associated` (what the box is) bound in. */
   sealWithKey(plaintext: string, key: string, associated: string): string
   /** Returns null if the key, the box or `associated` differ from the sealing. */
   openWithKey(ciphertext: string, key: string, associated: string): string | null

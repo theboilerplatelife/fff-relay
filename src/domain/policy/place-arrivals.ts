@@ -1,5 +1,6 @@
 import { ARRIVAL_WORD_WAIT_MS, VISIT_CONFIRM_MS } from '../constants'
 import type { GroupMember } from '../schemas/member.schema'
+import { laterOf } from './times'
 
 const MS_PER_SECOND = 1000
 
@@ -62,12 +63,6 @@ export function toldInside(
 /** Whether someone who arrived at `since`, and was still there at `until`, stayed long enough. */
 const held = (since: string, until: string) =>
   Date.parse(until) - Date.parse(since) >= VISIT_CONFIRM_MS
-
-/** The later of two times, either of which may be missing. */
-function later(a: string | undefined, b: string | undefined): string | undefined {
-  if (a === undefined || b === undefined) return a ?? b
-  return Date.parse(a) >= Date.parse(b) ? a : b
-}
 
 /** Where this phone last had a member in one place it had judged them against. */
 export interface PlaceKnown {
@@ -188,7 +183,7 @@ export function judgeArrival(
   const back = toldMove(member, placeId, true, window)
   const under = left === undefined && was.out === undefined ? since : undefined
   const isBack = back !== undefined && (left === undefined || Date.parse(back) >= Date.parse(left))
-  const from = later(under, isBack ? back : undefined) ?? window.to
+  const from = laterOf(under, isBack ? back : undefined) ?? window.to
   if (!held(from, window.to)) return { inside: false, arriving: from, out: undefined, moves }
   return {
     inside: true,

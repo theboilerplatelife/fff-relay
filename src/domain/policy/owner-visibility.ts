@@ -1,4 +1,5 @@
 import type { CanSee, Roster, RosterMember } from '../schemas/roster.schema'
+import type { MemberId } from '../schemas/crypto.schema'
 
 /** As much of a member list as this needs: its owner and its members. */
 type Members = Pick<Roster, 'adminId' | 'members'>
@@ -49,3 +50,7 @@ export function withOwnerAsChartered(roster: Roster, chartered: CanSee): Roster 
     members: roster.members.map((m) => (m.id === roster.adminId ? { ...m, canSee } : m)),
   }
 }
+
+/** Whether two lists, neither naming anyone twice, name the same members, in any order. */
+export const sameIds = (a: readonly MemberId[], b: readonly MemberId[]) =>
+  a.length === b.length && a.every((id) => b.includes(id))

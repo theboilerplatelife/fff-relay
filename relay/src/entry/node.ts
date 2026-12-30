@@ -1,10 +1,12 @@
 import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { pushSenderFromEnvironment } from '../push/config'
 import { forwarderFromEnvironment } from '../push/forwarder'
 import { fetchPost } from '../push/transport'
 import { DEFAULT_IDLE_DAYS } from '../idle'
-import { createRelay } from '../relay'
+import { MAX_BODY_LENGTH, createRelay } from '../relay'
 import { createFileStore } from '../stores/file.store'
+import { readBody, toWebRequest } from './node-request'
 import { setting, textSetting } from './setting'
 import { handleWebRequest } from './web'
 
@@ -26,26 +28,29 @@ async function main(): Promise<void> {
     defer: (work) => void work,
   })
 
-  const server = createServer((incoming, outgoing) => {
-    const chunks: Buffer[] = []
-    incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
-    incoming.on('end', () => {
-      const method = incoming.method ?? 'GET'
-      const headers = new Headers()
-      for (const [name, value] of Object.entries(incoming.headers)) {
-        if (typeof value === 'string') headers.set(name, value)
-      }
-      const request = new Request(`http://relay${incoming.url ?? '/'}`, {
-        method,
-        headers,
-        body: method === 'GET' || method === 'OPTIONS' ? null : Buffer.concat(chunks),
-      })
-      void handleWebRequest(relay, request).then(async (response) => {
-        outgoing.writeHead(response.status, Object.fromEntries(response.headers))
-        outgoing.end(await response.text())
-      })
+  const answer = async (incoming: IncomingMessage, outgoing: ServerResponse): Promise<void> => {
+    const body = await readBody(incoming, MAX_BODY_LENGTH)
+    if (body === null) {
+      // The connection ends with the answer: the rest of the body is not waited for.
+      outgoing.writeHead(413, { connection: 'close' }).end(() => incoming.destroy())
+      return
+    }
+    const request = toWebRequest({
+      method: incoming.method ?? 'GET',
+      url: incoming.url ?? '/',
+      headers: incoming.headers,
+      body,
     })
-  })
+    if (!request) {
+      outgoing.writeHead(400).end()
+      return
+    }
+    const response = await handleWebRequest(relay, request)
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers))
+    outgoing.end(await response.text())
+  }
+
+  const server = createServer((incoming, outgoing) => void answer(incoming, outgoing))
   server.listen(port, () => process.stdout.write(`FFF relay listening on port ${port}\n`))
 }
 

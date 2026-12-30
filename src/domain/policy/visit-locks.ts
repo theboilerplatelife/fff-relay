@@ -1,16 +1,7 @@
-import { MAX_CLOCK_SKEW_MS, MAX_VISIT_LOCKS } from '../constants'
-import type { InviteId, LockKey, MemberId } from '../schemas/crypto.schema'
+import { MAX_CLOCK_SKEW_MS } from '../constants'
+import type { InviteId, MemberId } from '../schemas/crypto.schema'
 import type { LockKind } from '../schemas/message.schema'
 import type { VisitState } from '../schemas/visit.schema'
-import { filledKeys } from './filled-lists'
-
-/**
- * Whose visits are always shared, as the owner of a group with no list of admins sends it, as
- * builds from before admins read it: `MAX_VISIT_LOCKS` long.
- */
-export function filledVisitLocks(locks: readonly LockKey[]): LockKey[] {
-  return filledKeys(locks, MAX_VISIT_LOCKS)
-}
 
 /** How a lock decision can name a member: by their id, or by the invite they joined with. */
 export interface Lockable {
@@ -37,11 +28,6 @@ export type LockHeard =
       readonly from: MemberId
       /** Everyone whose settings may decide this member's lock now: see `lockDeciders`. */
       readonly deciders: readonly MemberId[]
-      /**
-       * Whose settings this phone holds, and when each was sent. It tells who sent the settings
-       * a phone heeded before it noted the sender: a build from before kept only their time.
-       */
-      readonly senders: readonly { readonly from: MemberId; readonly sentAt: string }[]
     }
   | { readonly exempt: true }
 
@@ -90,16 +76,9 @@ function withRecord(state: VisitState, kind: LockKind, record: LockRecord): Visi
 
 /**
  * What one kind's record becomes on hearing `heard`, by the rules of `withLockHeard`; null when
- * nothing changes. `legacy`: whether a record saved before its sender was noted may be matched to
- * settings this phone holds. Only the visit lock was ever kept that way: no build kept a pause
- * lock without its sender.
+ * nothing changes.
  */
-function heeded(
-  record: LockRecord,
-  heard: LockHeard,
-  now: Date,
-  legacy: boolean,
-): LockRecord | null {
+function heeded(record: LockRecord, heard: LockHeard, now: Date): LockRecord | null {
   if ('exempt' in heard) {
     // Lifted whatever the settings say and whenever they were sent: this phone does not wait
     // for settings that no longer name it, which a relay could hold back.
@@ -107,20 +86,8 @@ function heeded(
   }
   const asOf = Date.parse(heard.asOf)
   if (asOf > now.getTime() + MAX_CLOCK_SKEW_MS) return null
-  // A state saved before the sender was noted holds only when the settings it heeded were sent:
-  // whoever this phone holds settings from at that very time sent them. With nobody found, the
-  // lock is held to its time as before, whoever decides.
-  const fromBefore = legacy && record.heardFrom === undefined
-  const last =
-    record.heardFrom ??
-    (fromBefore ? heard.senders.find((s) => s.sentAt === record.heardAt)?.from : undefined)
-  // That is a guess: the build that saved such a state heeded the newest settings from anyone,
-  // each carrying the whole list of locks, so the settings found may only have repeated a lock
-  // the owner set. It is acted on only once this phone holds settings from someone who decides
-  // the lock now. Until then nothing says the lock was not theirs, and it is held to its time.
-  const decidersHeard = heard.senders.some((s) => heard.deciders.includes(s.from))
   const lastStillDecides =
-    last === undefined || heard.deciders.includes(last) || (fromBefore && !decidersHeard)
+    record.heardFrom === undefined || heard.deciders.includes(record.heardFrom)
   const heardBefore = record.heardAt !== undefined && asOf <= Date.parse(record.heardAt)
   if (heardBefore && (lastStillDecides || heard.locked)) return null
   // Older settings that lift the lock do not move back the time the next ones are held to: a
@@ -166,7 +133,7 @@ export function withLockHeard(
   kind: LockKind,
 ): VisitState {
   if (heard === null) return state
-  const next = heeded(recordOf(state, kind), heard, now, kind === 'visits')
+  const next = heeded(recordOf(state, kind), heard, now)
   return next === null ? state : withRecord(state, kind, next)
 }
 

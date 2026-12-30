@@ -8,11 +8,10 @@ import {
   newGroupRoster,
   signAdmission,
   signRoster,
+  KEY_ID,
 } from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
 
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 const nothing = { have: null, put: [], drop: [] }
 const locationFor = (to: string, ciphertext: string) => ({
   have: null,

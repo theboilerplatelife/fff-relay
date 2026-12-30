@@ -8,6 +8,7 @@ import {
   saveGroup,
 } from './group.repository'
 import type { LoadedGroup } from './group.repository'
+import { readStored } from './member-records'
 import type { RelayContext } from './relay'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -30,14 +31,7 @@ export const dayOf = (now: Date) => now.toISOString().slice(0, 10)
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MS_PER_DAY
 
 async function readSwept(context: RelayContext): Promise<Swept | null> {
-  const raw = await context.store.get(SWEPT_KEY)
-  if (raw === null) return null
-  try {
-    const parsed = sweptSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
+  return readStored(sweptSchema, await context.store.get(SWEPT_KEY))
 }
 
 /**

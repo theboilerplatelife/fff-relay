@@ -1,11 +1,14 @@
 import { MAX_TRAIL_CIPHERTEXT_LENGTH } from '@domain/index'
-import type { PushToken, TrailRequest } from '@domain/index'
-import type { PushSender, WakeOutcome } from './push/sender'
-import { createDevice, createGroupWith, createTestRelay, signRoster } from './testing/harness'
+import type { PushToken, TrailRequest, WakeOutcome } from '@domain/index'
+import type { PushSender } from './push/sender'
+import {
+  createDevice,
+  createGroupWith,
+  createTestRelay,
+  signRoster,
+  KEY_ID,
+} from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
-
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 
 let test: TestRelay
 let admin: Device

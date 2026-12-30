@@ -1,4 +1,4 @@
-import { LOCATION_RETENTION_HOURS, MAX_CLOCK_SKEW_MS } from '../constants'
+import { MAX_CLOCK_SKEW_MS } from '../constants'
 import type {
   AlertState,
   LowBatteryEvent,
@@ -10,6 +10,7 @@ import type { MemberId } from '../schemas/crypto.schema'
 import type { Location } from '../schemas/location.schema'
 import type { GroupMember } from '../schemas/member.schema'
 import { batteryStep } from './battery-alerts'
+import { isExpired } from './place-presence'
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
@@ -49,11 +50,6 @@ export interface PeopleJudgement {
    * has come in since. It is taken back from the notifications shown.
    */
   readonly takeBack: readonly MemberId[]
-}
-
-/** Older than the relay is meant to keep a location, and so than this device keeps a record. */
-function isExpired(at: string, now: Date): boolean {
-  return Date.parse(at) < now.getTime() - LOCATION_RETENTION_HOURS * MS_PER_HOUR
 }
 
 /**

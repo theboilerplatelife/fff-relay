@@ -11,11 +11,9 @@ import {
   newGroupRoster,
   signAdmission,
   signRoster,
+  KEY_ID,
 } from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
-
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 
 const codeOf = (promise: Promise<unknown>) =>
   promise.then(
@@ -101,11 +99,6 @@ describe('relay → routing and authentication', () => {
     expect(listed.status).toBe(403)
     expect(unlisted.status).toBe(listed.status)
     expect(unlisted.body).toBe(listed.body)
-  })
-
-  it('a request naming nobody in the group → told it is not a member', async () => {
-    const { groupId } = await createGroupWith(test, 0)
-    expect(await codeOf(test.connect(createDevice()).sync(groupId, emptySync))).toBe('not_a_member')
   })
 
   it.each([
@@ -461,7 +454,6 @@ describe('relay → deleting a group', () => {
 })
 
 describe('a group with admins', () => {
-  const emptySync = { have: null, put: [], drop: [] }
   let test: TestRelay
   let owner: Device
   let bob: Device

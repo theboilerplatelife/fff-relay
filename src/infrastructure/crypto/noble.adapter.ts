@@ -5,6 +5,7 @@ import {
   openHybrid,
   openWithKey,
   ownPairKeyFromSeed,
+  ownStateKeyFromSeed,
   sealHybrid,
   sealWithKey,
   signEd25519,
@@ -12,9 +13,9 @@ import {
   signingKeysFromSeed,
 } from './hybrid'
 import { newPassphrase, openWithPassphrase, sealWithPassphrase } from './passphrase-box'
-import type { RandomBytes } from './random-bytes'
-import { hashText, inviteIdOf, memberIdOf, verifyHybrid, verifySigned } from './verify'
+import { hashText, inviteIdOf, memberIdOf, verifyHybrid } from './verify'
 import { sealWakeToken } from './wake-seal'
+import type { RandomBytes } from './wake-seal'
 
 const KEY_BYTES = 32
 const ID_BYTES = 16
@@ -28,7 +29,6 @@ export function createNobleCrypto(randomBytes: RandomBytes): CryptoProvider {
     generateSeed: () => encodeBase64Url(randomBytes(KEY_BYTES)),
     randomId: () => encodeBase64Url(randomBytes(ID_BYTES)),
     sign: signEd25519,
-    verify: verifySigned,
     hash: hashText,
     newPassphrase: () => newPassphrase(randomBytes),
     sealWithPassphrase: (plaintext, passphrase) =>
@@ -44,6 +44,7 @@ export function createNobleCrypto(randomBytes: RandomBytes): CryptoProvider {
     openHybrid,
     newPairKey: () => encodeBase64Url(randomBytes(KEY_BYTES)),
     ownPairKey: ownPairKeyFromSeed,
+    ownStateKey: ownStateKeyFromSeed,
     sealWithKey: (plaintext, key, associated) =>
       sealWithKey(plaintext, key, associated, randomBytes),
     openWithKey,

@@ -47,9 +47,7 @@ const TOO_LONG = { message: 'Only the settings may be this long' }
 export const outgoingSchema = z
   .object({
     kind: messageKindSchema,
-    boxes: z
-      .array(z.object({ to: memberIdSchema, keyId: keyIdSchema, ciphertext: longCiphertextSchema }))
-      .max(MAX_GROUP_MEMBERS),
+    boxes: z.array(boxSchema.extend({ ciphertext: longCiphertextSchema })).max(MAX_GROUP_MEMBERS),
   })
   .refine((o) => o.boxes.every((box) => fitsItsKind(o.kind, box.ciphertext)), TOO_LONG)
 export type Outgoing = z.infer<typeof outgoingSchema>
@@ -139,7 +137,7 @@ const trailCiphertextSchema = ciphertextSchema.max(MAX_TRAIL_CIPHERTEXT_LENGTH)
  */
 export const trailRequestSchema = z.object({
   put: z
-    .array(z.object({ to: memberIdSchema, keyId: keyIdSchema, ciphertext: trailCiphertextSchema }))
+    .array(boxSchema.extend({ ciphertext: trailCiphertextSchema }))
     .max(MAX_GROUP_MEMBERS)
     .nullable()
     .optional(),
@@ -148,12 +146,7 @@ export const trailRequestSchema = z.object({
 export type TrailRequest = z.infer<typeof trailRequestSchema>
 
 /** A route box sealed for the caller, from a member it asked for. */
-export const trailItemSchema = z.object({
-  from: memberIdSchema,
-  keyId: keyIdSchema,
-  ciphertext: trailCiphertextSchema,
-  writtenAt: timestampSchema,
-})
+export const trailItemSchema = photoItemSchema.extend({ ciphertext: trailCiphertextSchema })
 export type TrailItem = z.infer<typeof trailItemSchema>
 
 export const trailResponseSchema = z.object({
@@ -174,22 +167,13 @@ const MAX_PAIR_KEYS_ASKED = MAX_HELD_PAIR_KEYS * MAX_GROUP_MEMBERS
  * recipient, and the one before it, apart from the boxes every sync returns.
  */
 export const pairKeyRequestSchema = z.object({
-  put: z
-    .array(
-      z.object({ to: memberIdSchema, keyId: keyIdSchema, ciphertext: pairKeyCiphertextSchema }),
-    )
-    .max(MAX_GROUP_MEMBERS),
+  put: z.array(boxSchema.extend({ ciphertext: pairKeyCiphertextSchema })).max(MAX_GROUP_MEMBERS),
   want: z.array(z.object({ from: memberIdSchema, keyId: keyIdSchema })).max(MAX_PAIR_KEYS_ASKED),
 })
 export type PairKeyRequest = z.infer<typeof pairKeyRequestSchema>
 
 /** A pair-key message sealed for the caller, from a member it asked for. */
-export const pairKeyItemSchema = z.object({
-  from: memberIdSchema,
-  keyId: keyIdSchema,
-  ciphertext: pairKeyCiphertextSchema,
-  writtenAt: timestampSchema,
-})
+export const pairKeyItemSchema = photoItemSchema.extend({ ciphertext: pairKeyCiphertextSchema })
 export type PairKeyItem = z.infer<typeof pairKeyItemSchema>
 
 export const pairKeyResponseSchema = z.object({
@@ -206,10 +190,8 @@ export const rosterRequestSchema = z.object({
   roster: signedRosterSchema,
   charter: hybridSignedSchema.optional(),
 })
-export type RosterRequest = z.infer<typeof rosterRequestSchema>
 
 export const joinRequestSchema = z.object({ admission: hybridSignedSchema })
-export type JoinRequest = z.infer<typeof joinRequestSchema>
 
 export const groupStateResponseSchema = z.object({
   have: stateTagSchema,

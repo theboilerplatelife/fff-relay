@@ -3,6 +3,7 @@ import { MAX_GROUPS_PER_PHONE } from '../constants'
 import { timestampSchema } from './common.schema'
 import { deviceIdentitySchema, groupCacheSchema, membershipSchema } from './membership.schema'
 import { visitStateSchema } from './visit.schema'
+import { BASE64URL_PATTERN, base64UrlOf } from './crypto.schema'
 
 /** How many words the passphrase a backup is locked with has, drawn from 2,048: 66 bits. */
 export const BACKUP_PASSPHRASE_WORDS = 6
@@ -48,11 +49,8 @@ export const lockRecordSchema = visitStateSchema.pick({
 })
 export type LockRecord = z.infer<typeof lockRecordSchema>
 
-/** Bytes as unpadded base64url, of one fixed length or up to a limit. */
-const base64Url = (length?: number) =>
-  length === undefined
-    ? z.string().regex(/^[A-Za-z0-9_-]+$/)
-    : z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${String(length)}}$`))
+/** Bytes of any length as unpadded base64url. */
+const sealedSchema = z.string().regex(BASE64URL_PATTERN).max(MAX_BACKUP_FILE_LENGTH)
 
 /**
  * scrypt's strength, as the file says it was made: a power of two the app can afford to run
@@ -78,18 +76,13 @@ export const backupFileSchema = z.object({
     r: z.literal(8),
     p: z.literal(1),
   }),
-  /** 16 bytes. */
-  salt: base64Url(22),
-  /** 24 bytes, for XChaCha20-Poly1305. */
-  nonce: base64Url(32),
-  box: base64Url().max(MAX_BACKUP_FILE_LENGTH),
+  salt: base64UrlOf(16),
+  /** For XChaCha20-Poly1305. */
+  nonce: base64UrlOf(24),
+  box: sealedSchema,
 })
 export type BackupFile = z.infer<typeof backupFileSchema>
 
-/**
- * What a backup holds, inside the box: this phone's key, and its place in the group, as they were
- * when it was made. Nothing the relay can hand back again: no places, visits or alerts.
- */
 const versionSchema = z.number().int().nonnegative()
 
 /**
@@ -106,12 +99,12 @@ export const backupFloorSchema = z.object({
   /** What this phone last heeded of its own locks (`LockRecord`). */
   locks: lockRecordSchema,
   /**
-   * This phone's copy of the group's settings, as stored, sealed for its own key
-   * (`settingsAsTheyStand`): so that a restored phone, as this one did, takes no settings older
+   * This phone's copy of the group's settings, sealed for its own key with X-Wing
+   * (`settingsAsTheyStand`, `sealedForBackup`): so that a restored phone, as this one did, takes no settings older
    * than the newest it had taken, and on a phone that runs the group holds its own. Absent where
    * the phone held none.
    */
-  settingsCopy: base64Url().max(MAX_BACKUP_FILE_LENGTH).optional(),
+  settingsCopy: sealedSchema.optional(),
   /** The highest member list this phone had signed, if it signs them. */
   signedRosterVersion: versionSchema.optional(),
   /** The highest list of admins this phone had signed, on the owner's phone. */

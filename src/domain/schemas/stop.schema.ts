@@ -6,13 +6,10 @@ import {
   MAX_STOP_MINUTES,
   MAX_STOP_NAME_LENGTH,
 } from '../where-been.constants'
-import { timestampSchema } from './common.schema'
+import { timestampSchema, coordinatesSchema } from './common.schema'
 
 /** A point on the map, without how sure the phone was of it: where a stop or a stay is. */
-export const spotSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-})
+export const spotSchema = coordinatesSchema.pick({ latitude: true, longitude: true })
 export type Spot = z.infer<typeof spotSchema>
 
 /**

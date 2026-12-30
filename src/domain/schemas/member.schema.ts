@@ -31,7 +31,6 @@ export const setMemberNameInputSchema = z.object({
   /** The name the member had chosen for themselves when the admin gave this one, if any. */
   answers: displayNameSchema.optional(),
 })
-export type SetMemberNameInput = z.infer<typeof setMemberNameInputSchema>
 
 /**
  * A group member as this device sees them. `displayName` and `location` are null

@@ -4,7 +4,7 @@ import { MAX_KEPT_STOPS, MAX_SEEN_STOPS } from '../where-been.constants'
 import { coordinatesSchema, timestampSchema } from './common.schema'
 import { groupIdSchema, memberIdSchema, randomIdSchema } from './crypto.schema'
 import { geofenceSchema } from './geofence.schema'
-import { staySchema, stopSchema } from './stop.schema'
+import { staySchema, stopSchema, spotSchema } from './stop.schema'
 import { ownTrailSchema } from './trail.schema'
 
 /**
@@ -80,7 +80,7 @@ export type VisitTrack = z.infer<typeof visitTrackSchema>
 /** One of the group's places as the phone is asked to watch its edge: which, where, and how big. */
 export const watchedPlaceSchema = z.object({
   id: randomIdSchema,
-  center: coordinatesSchema.pick({ latitude: true, longitude: true }),
+  center: spotSchema,
   radiusMeters: z.number().positive(),
 })
 export type WatchedPlace = z.infer<typeof watchedPlaceSchema>
@@ -119,8 +119,7 @@ export const visitStateSchema = z.object({
    */
   lockHeardAt: timestampSchema.optional(),
   /**
-   * Who sent those settings: the owner, or an admin the owner let set locks. Came later; a state
-   * saved without it reads, and its `lockHeardAt` then holds whoever sends next.
+   * Who sent those settings: the owner, or an admin the owner let set locks.
    */
   lockHeardFrom: memberIdSchema.optional(),
   /**

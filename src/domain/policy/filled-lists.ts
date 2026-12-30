@@ -11,14 +11,15 @@ import type {
 const FILLER: LockKey = 'A'.repeat(43)
 
 /**
- * A list of keys as it is sent: always `length` long, the rest filled out, the newest kept where
- * there are more. Naming one more key then leaves the settings that carry it the same size, so
- * the relay cannot tell from them that the list changed, nor whether it names anyone.
+ * Whose visits are always shared, as the owner of a group with no list of admins sends it, as
+ * builds from before admins read it: always `MAX_VISIT_LOCKS` long, the rest filled out, the newest
+ * kept where there are more. Naming one more key then leaves the settings that carry it the same
+ * size, so the relay cannot tell from them that the list changed, nor whether it names anyone.
  */
-export function filledKeys(keys: readonly LockKey[], length: number): LockKey[] {
-  const named = namedKeys(keys)
-  const real = named.slice(Math.max(0, named.length - length))
-  return [...real, ...Array<LockKey>(length - real.length).fill(FILLER)]
+export function filledVisitLocks(locks: readonly LockKey[]): LockKey[] {
+  const named = namedKeys(locks)
+  const real = named.slice(Math.max(0, named.length - MAX_VISIT_LOCKS))
+  return [...real, ...Array<LockKey>(MAX_VISIT_LOCKS - real.length).fill(FILLER)]
 }
 
 /** The keys a list as received really names, without what filled it out. */

@@ -1,10 +1,7 @@
 import { MAX_CIPHERTEXT_LENGTH, MAX_SETTINGS_CIPHERTEXT_LENGTH } from '@domain/index'
 import { RelayRequestError } from '@infrastructure/relay/relay.error'
-import { createDevice, createGroupWith, createTestRelay } from './testing/harness'
+import { createDevice, createGroupWith, createTestRelay, KEY_ID } from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
-
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 
 let test: TestRelay
 let admin: Device
@@ -143,6 +140,29 @@ describe('relay → sync', () => {
     const inbox = (await test.connect(bob).sync(groupId, nothing)).inbox
     expect(inbox.map((item) => item.kind)).toEqual(['profile'])
     expect(await test.store.get(`outbox/${groupId}/${admin.id}`)).not.toContain('here')
+  })
+
+  it('a new location put while another member’s sync removes the expired one → the new one stays, and their route', async () => {
+    await test.connect(admin).sync(groupId, put('location', { [bob.id]: 'old' }))
+    const route = `trail/${groupId}/${admin.id}`
+    const boxes = [{ to: bob.id, keyId: KEY_ID, ciphertext: 'route' }]
+    test.advanceHours(25)
+    // As Bob's sync is about to write the outbox back without it, Ada's phone puts another.
+    const { setIfUnchanged } = test.store
+    test.store.setIfUnchanged = async (key, value, mark) => {
+      if (key === `outbox/${groupId}/${admin.id}`) {
+        test.store.setIfUnchanged = setIfUnchanged
+        await test.connect(admin).sync(groupId, put('location', { [bob.id]: 'new' }))
+        await test.connect(admin).trails(groupId, { put: boxes, want: [] })
+      }
+      return setIfUnchanged(key, value, mark)
+    }
+
+    await test.connect(bob).sync(groupId, nothing)
+
+    const { inbox } = await test.connect(bob).sync(groupId, nothing)
+    expect(inbox.map((item) => item.ciphertext)).toEqual(['new'])
+    expect(await test.store.get(route)).toContain('route')
   })
 
   it('settings from the owner, as long as settings may be → stored and delivered', async () => {
