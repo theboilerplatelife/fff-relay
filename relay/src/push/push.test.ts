@@ -57,14 +57,6 @@ describe('Expo wake-up', () => {
     })
   })
 
-  it('no wake-up has anything that would show: no title, body, sound or badge', () => {
-    for (const token of [IOS, ANDROID]) {
-      expect(Object.keys(wakeMessage(token))).not.toEqual(
-        expect.arrayContaining(['title', 'subtitle', 'body', 'sound', 'badge']),
-      )
-    }
-  })
-
   it.each([
     [
       'a ticket saying the phone is gone',

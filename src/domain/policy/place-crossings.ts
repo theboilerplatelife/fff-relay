@@ -6,8 +6,9 @@ import type {
   VisitTrack,
   WatchedPlace,
 } from '../schemas/visit.schema'
-import { distanceMeters } from './place-presence'
+import { distanceMeters, sameArea, shapeOf } from './place-presence'
 import { gapDating, visitTo, withVisits } from './place-visits'
+import { laterOf } from './times'
 
 /**
  * How far a watched place's middle or edge may be from the place's own and still be it: the phone
@@ -30,18 +31,8 @@ export function isWatchedAs(place: WatchedPlace, track: VisitTrack): boolean {
  */
 export function placesToWatch(state: VisitState, paused: boolean): WatchedPlace[] {
   if (paused) return []
-  return state.places.slice(0, MAX_GEOFENCES).map(({ id, center, radiusMeters }) => ({
-    id,
-    center: { latitude: center.latitude, longitude: center.longitude },
-    radiusMeters,
-  }))
+  return state.places.slice(0, MAX_GEOFENCES).map(shapeOf)
 }
-
-const sameWatched = (a: WatchedPlace, b: WatchedPlace) =>
-  a.id === b.id &&
-  a.radiusMeters === b.radiusMeters &&
-  a.center.latitude === b.center.latitude &&
-  a.center.longitude === b.center.longitude
 
 /** Whether the phone watching `watching` already watches `wanted`, every place alike. */
 export function watchesAll(
@@ -50,7 +41,7 @@ export function watchesAll(
 ): boolean {
   return (
     watching.length === wanted.length &&
-    wanted.every((place) => watching.some((held) => sameWatched(held, place)))
+    wanted.every((place) => watching.some((held) => held.id === place.id && sameArea(held, place)))
   )
 }
 
@@ -72,12 +63,6 @@ export function withWatched(
     return { ...rest, watchedFrom: allAlong ? watchedFrom : at }
   })
   return { ...state, places }
-}
-
-/** The later of two times, either of which may be missing. */
-function latest(a: string | undefined, b: string | undefined): string | undefined {
-  if (a === undefined || b === undefined) return a ?? b
-  return Date.parse(a) >= Date.parse(b) ? a : b
 }
 
 /** One place after a crossing: as it now stands, the visits that made, and whether it moved. */
@@ -211,7 +196,7 @@ export function noteCrossing(state: VisitState, crossing: PlaceCrossing, now: Da
           track,
           crossing.inside,
           at,
-          latest(track.watchedFrom, crossing.watchedSince),
+          laterOf(track.watchedFrom, crossing.watchedSince),
           state.lastFixAt,
         )
       : unmoved(track),

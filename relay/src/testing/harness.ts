@@ -19,6 +19,9 @@ import type { RelayStore } from '../store'
 import { createMemoryStore } from '../stores/memory.store'
 import { rememberingCrypto } from './remembering-crypto'
 
+/** The pair key every stand-in box in the relay's tests names. */
+export const KEY_ID = 'k'.repeat(22)
+
 export const crypto = rememberingCrypto(
   createNobleCrypto((length) => new Uint8Array(randomBytes(length))),
 )

@@ -7,7 +7,7 @@ import { loadPushRecord } from './push.repository'
 import { DEFAULT_WAKE_FORWARDER, pushSenderFromEnvironment } from './push/config'
 import { forwarderFromEnvironment } from './push/forwarder'
 import type { HttpPost } from './push/sender'
-import { createDevice, createGroupWith, createTestRelay } from './testing/harness'
+import { createDevice, createGroupWith, createTestRelay, KEY_ID } from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
 
 // Two relays and Expo, end to end: a self-hosted relay with no push access of its own, FFF's relay
@@ -17,7 +17,6 @@ const random = (length: number) => new Uint8Array(randomBytes(length))
 const SEED = new Uint8Array(32).fill(11)
 const FORWARDER = wakeForwarderKeys(SEED)
 const BOBS_PHONE = 'ExponentPushToken[bobs-iphone-0001]'
-const KEY_ID = 'k'.repeat(22)
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const EXPO_SEND = 'https://exp.host/--/api/v2/push/send'
 

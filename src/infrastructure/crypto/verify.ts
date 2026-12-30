@@ -43,28 +43,43 @@ export function verifySigned(context: SigningContext, signed: Signed, publicKey:
 
 // A phone checks the same member list, and the admission each member's profile shows, again at
 // every step of a sync, and ML-DSA-65 takes it some milliseconds each time: the last documents
-// that held are remembered, by everything that was checked, exactly. Enough for a full group's
-// member list, list of admins and every admission there can be. Only what held is remembered, so
+// that held are remembered, by everything that was checked, exactly. Enough for three
+// full groups' member lists, lists of admins and admissions, as many as a phone is in. Only what held is remembered, so
 // nothing is ever taken that was not.
-const MAX_REMEMBERED = 64
-const held = new Set<string>()
+const MAX_REMEMBERED = 192
 
+/** Everything a hybrid signature that held was checked over. */
+interface Held {
+  readonly context: SigningContext
+  readonly signed: HybridSigned
+  readonly ed: string
+  readonly dsa: string
+}
 /**
- * What a hybrid signature is checked over, as a SHA-256 hash of all of it, written as a JSON array
- * so that no two different sets of inputs can run together into one. A hash rather than the text,
- * which for a full member list is over 100 KB: the phone keeps 64 of them.
+ * What held, by its ML-DSA-65 signature. It is compared whole, as text: hashing it to compare a
+ * hash took a phone longer than all the rest of checking one it remembers. Nearly all of it is
+ * admissions of about 16 KB, so three full groups' come to about a megabyte.
  */
-const checkedOver = (context: SigningContext, signed: HybridSigned, keys: SigningKeys) =>
-  hashText(
-    JSON.stringify([
-      context,
-      keys.ed,
-      keys.dsa,
-      signed.signature,
-      signed.pqSignature,
-      signed.payload,
-    ]),
+const held = new Map<string, Held>()
+
+function isHeld(context: SigningContext, signed: HybridSigned, keys: SigningKeys): boolean {
+  const known = held.get(signed.pqSignature)
+  return (
+    known !== undefined &&
+    known.context === context &&
+    known.ed === keys.ed &&
+    known.dsa === keys.dsa &&
+    known.signed.signature === signed.signature &&
+    known.signed.payload === signed.payload
   )
+}
+
+/** Notes `value` under `key`, forgetting the first noted once there are `MAX_REMEMBERED`. */
+function remember<T>(known: Map<string, T>, key: string, value: T): T {
+  if (known.size >= MAX_REMEMBERED) known.delete(known.keys().next().value ?? '')
+  known.set(key, value)
+  return value
+}
 
 function checkHybrid(context: SigningContext, signed: HybridSigned, keys: SigningKeys): boolean {
   if (!verifySigned(context, signed, keys.ed)) return false
@@ -89,23 +104,38 @@ export function verifyHybrid(
   signed: HybridSigned,
   keys: SigningKeys,
 ): boolean {
-  const text = checkedOver(context, signed, keys)
-  if (held.has(text)) return true
+  if (isHeld(context, signed, keys)) return true
   if (!checkHybrid(context, signed, keys)) return false
-  if (held.size >= MAX_REMEMBERED) held.delete(held.values().next().value ?? '')
-  held.add(text)
+  // A pair-key message carries the key itself, and is checked only as it is fetched: never kept.
+  if (context === 'pairKey') return true
+  const { payload, signature, pqSignature } = signed
+  const { ed, dsa } = keys
+  remember(held, pqSignature, { context, signed: { payload, signature, pqSignature }, ed, dsa })
   return true
 }
 
-function fingerprint(label: string, ...keys: readonly string[]): string {
-  const parts = [utf8(`${label}\n`), ...keys.map(decodeBase64Url)]
-  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+/** The byte strings one after another. */
+export function joined(...parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
   let offset = 0
   for (const part of parts) {
-    joined.set(part, offset)
+    out.set(part, offset)
     offset += part.length
   }
-  return encodeBase64Url(sha256(joined))
+  return out
+}
+
+// The same members' and invites' keys are fingerprinted at every step of a sync too. A line break
+// is in no key, so no two sets of keys run together into one.
+const fingerprints = new Map<string, string>()
+
+function fingerprint(label: string, ...keys: readonly string[]): string {
+  const text = [label, ...keys].join('\n')
+  return fingerprints.get(text) ?? remember(fingerprints, text, hashKeys(label, keys))
+}
+
+function hashKeys(label: string, keys: readonly string[]): string {
+  return encodeBase64Url(sha256(joined(utf8(`${label}\n`), ...keys.map(decodeBase64Url))))
 }
 
 /**

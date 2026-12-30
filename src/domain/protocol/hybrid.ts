@@ -14,6 +14,8 @@ export const KEY_LABEL = {
   /** The pair key a phone seals the boxes it sends itself with, and its id (`ownPairKey`). */
   ownPairKey: 'fff/v2/key/own-pair',
   ownPairKeyId: 'fff/v2/key/own-pair-id',
+  /** The key a phone seals what it keeps about itself and its group with (`ownStateKey`). */
+  ownState: 'fff/v2/key/own-state',
 } as const
 
 /** A member's id: the SHA-256 fingerprint, under this label, of their phone's three public keys. */
@@ -51,7 +53,6 @@ export const WAKE_LABEL = {
 
 /** Sizes in bytes. */
 export const HYBRID_BYTES = {
-  ed25519PublicKey: 32,
   xWingPublicKey: 1_216,
   xWingCipherText: 1_120,
   mlDsa65PublicKey: 1_952,

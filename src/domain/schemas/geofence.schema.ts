@@ -28,10 +28,6 @@ export type Geofence = z.infer<typeof geofenceSchema>
 export const createGeofenceInputSchema = geofenceSchema.omit({ id: true })
 export type CreateGeofenceInput = z.infer<typeof createGeofenceInputSchema>
 
-/** Admin only: a place as it should now be, found by its id, which never changes. */
-export const updateGeofenceInputSchema = geofenceSchema
-export type UpdateGeofenceInput = z.infer<typeof updateGeofenceInputSchema>
-
 export const geofenceEventSchema = z.object({
   geofenceId: randomIdSchema,
   geofenceLabel: z.string(),

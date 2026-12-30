@@ -11,14 +11,10 @@ import {
 import type { GroupId, GroupState, MemberId, VerifiedGroup } from '@domain/index'
 import { protocolVerifier } from '@infrastructure/crypto/verify'
 import { fail } from './errors'
-import { purgePairKeys } from './pair-key.repository'
-import { purgePhotoRecords } from './photo.repository'
-import { purgePushRecords } from './push.repository'
+import { memberKey, purgeMembers, readStored } from './member-records'
 import type { RelayStore } from './store'
-import { purgeTrailRecords } from './trail.repository'
 
 const GROUP_PREFIX = 'group/'
-const OUTBOX_PREFIX = 'outbox/'
 
 /**
  * A group as the relay keeps it. A record a relay on protocol v1 stored does not read as one:
@@ -66,7 +62,7 @@ export interface LoadedGroup {
   readonly mark: string | null
 }
 
-const outboxKey = (groupId: GroupId, memberId: MemberId) => `${OUTBOX_PREFIX}${groupId}/${memberId}`
+const outboxKey = (groupId: GroupId, memberId: MemberId) => memberKey('outbox', groupId, memberId)
 
 export function stateOf(record: GroupRecord): GroupState {
   const { roster, admissions, charter } = record
@@ -87,14 +83,8 @@ export async function listGroupIds(store: RelayStore): Promise<GroupId[]> {
 export const UNREADABLE = 'unreadable'
 
 /** A stored text as a group's record, or `UNREADABLE`. */
-function parseRecord(raw: string): GroupRecord | typeof UNREADABLE {
-  try {
-    const parsed = groupRecordSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : UNREADABLE
-  } catch {
-    return UNREADABLE
-  }
-}
+const parseRecord = (raw: string): GroupRecord | typeof UNREADABLE =>
+  readStored(groupRecordSchema, raw) ?? UNREADABLE
 
 /**
  * A group's record as stored, without checking its signatures: for looking at when it was last
@@ -161,24 +151,35 @@ export async function saveOutbox(
   else await store.set(key, JSON.stringify(outbox))
 }
 
-/** Deletes the outbox of everyone in the group for whom `keep` is false. */
-export async function purgeOutboxes(
+/** `outbox` without the boxes that have expired by `now`. */
+export function withoutExpired(outbox: Outbox, now: Date): Outbox {
+  const live = Object.entries(outbox).filter(
+    ([, entry]) => entry.expiresAt === null || Date.parse(entry.expiresAt) > now.getTime(),
+  )
+  return Object.fromEntries(live)
+}
+
+/**
+ * Removes the expired boxes from another member's outbox, and says whether it did. Their own phone
+ * may be putting a new location at this very moment, so it is read again and written only if it is
+ * still what was read: what they put is never written over.
+ */
+export async function dropExpired(
   store: RelayStore,
   groupId: GroupId,
-  keep: (memberId: string) => boolean,
-): Promise<void> {
-  const prefix = `${OUTBOX_PREFIX}${groupId}/`
-  const keys = await store.list(prefix)
-  await Promise.all(
-    keys.filter((key) => !keep(key.slice(prefix.length))).map((key) => store.delete(key)),
-  )
+  memberId: MemberId,
+  now: Date,
+): Promise<boolean> {
+  const key = outboxKey(groupId, memberId)
+  const { value, mark } = await store.read(key)
+  if (value === null) return false
+  const stored = outboxSchema.parse(JSON.parse(value))
+  const live = withoutExpired(stored, now)
+  if (Object.keys(live).length === Object.keys(stored).length) return false
+  return store.setIfUnchanged(key, JSON.stringify(live), mark)
 }
 
 export async function deleteGroupData(store: RelayStore, groupId: GroupId): Promise<void> {
-  await purgeOutboxes(store, groupId, () => false)
-  await purgePushRecords(store, groupId, () => false)
-  await purgePhotoRecords(store, groupId, () => false)
-  await purgePairKeys(store, groupId, () => false)
-  await purgeTrailRecords(store, groupId, () => false)
+  await purgeMembers(store, groupId, () => false)
   await store.delete(`${GROUP_PREFIX}${groupId}`)
 }

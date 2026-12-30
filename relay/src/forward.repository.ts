@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { FORWARD_TAG_RETENTION_MS, WAKE_MIN_INTERVAL_MS, timestampSchema } from '@domain/index'
 import { dayOf } from './idle'
+import { readStored } from './member-records'
 import type { RelayStore } from './store'
 
 // What the forwarder keeps, and nothing more: for each wake-up, a keyed hash of the push token
@@ -27,16 +28,6 @@ const tidiedSchema = z.object({ hour: z.string() })
 /** The hour, in UTC, as the forwarder files its notes under: `2026-12-07T10`. */
 const hourOf = (time: number) => new Date(time).toISOString().slice(0, 13)
 
-function read<T>(schema: z.ZodType<T>, raw: string | null): T | null {
-  if (raw === null) return null
-  try {
-    const parsed = schema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
 /**
  * Notes a wake-up for the token `tag` stands for, unless it was woken in the last
  * `WAKE_MIN_INTERVAL_MS`: true if it may be woken now. Noted before it is sent, and only if nobody
@@ -45,7 +36,7 @@ function read<T>(schema: z.ZodType<T>, raw: string | null): T | null {
 export async function claimWake(store: RelayStore, tag: string, now: Date): Promise<boolean> {
   const time = now.getTime()
   const recently = (raw: string | null) => {
-    const noted = read(wokenSchema, raw)
+    const noted = readStored(wokenSchema, raw)
     return noted !== null && time - Date.parse(noted.wokenAt) < WAKE_MIN_INTERVAL_MS
   }
   const hour = hourOf(time)
@@ -64,7 +55,7 @@ export async function claimWake(store: RelayStore, tag: string, now: Date): Prom
  */
 export async function releaseWake(store: RelayStore, tag: string, now: Date): Promise<void> {
   const key = `${WAKE_PREFIX}${hourOf(now.getTime())}/${tag}`
-  if (read(wokenSchema, await store.get(key))?.wokenAt === now.toISOString()) {
+  if (readStored(wokenSchema, await store.get(key))?.wokenAt === now.toISOString()) {
     await store.delete(key)
   }
 }
@@ -74,7 +65,7 @@ export async function releaseWake(store: RelayStore, tag: string, now: Date): Pr
  * request is turned away before the forwarder opens anything or notes anything.
  */
 export async function capReached(store: RelayStore, now: Date, cap: number): Promise<boolean> {
-  const count = read(countSchema, await store.get(`${COUNT_PREFIX}${dayOf(now)}`))?.count ?? 0
+  const count = readStored(countSchema, await store.get(`${COUNT_PREFIX}${dayOf(now)}`))?.count ?? 0
   return count >= cap
 }
 
@@ -88,7 +79,7 @@ export async function countWake(store: RelayStore, now: Date, cap: number): Prom
   const key = `${COUNT_PREFIX}${dayOf(now)}`
   for (let attempt = 0; attempt < COUNT_ATTEMPTS; attempt += 1) {
     const reading = await store.read(key)
-    const count = read(countSchema, reading.value)?.count ?? 0
+    const count = readStored(countSchema, reading.value)?.count ?? 0
     if (count >= cap) return false
     const next = JSON.stringify({ count: count + 1 })
     if (await store.setIfUnchanged(key, next, reading.mark)) return true
@@ -104,7 +95,7 @@ export async function refundWake(store: RelayStore, now: Date): Promise<void> {
   const key = `${COUNT_PREFIX}${dayOf(now)}`
   for (let attempt = 0; attempt < COUNT_ATTEMPTS; attempt += 1) {
     const reading = await store.read(key)
-    const count = read(countSchema, reading.value)?.count ?? 0
+    const count = readStored(countSchema, reading.value)?.count ?? 0
     if (count === 0) return
     const next = JSON.stringify({ count: count - 1 })
     if (await store.setIfUnchanged(key, next, reading.mark)) return
@@ -120,7 +111,7 @@ export async function refundWake(store: RelayStore, now: Date): Promise<void> {
 export async function tidyForwarder(store: RelayStore, now: Date): Promise<void> {
   const hour = hourOf(now.getTime())
   const reading = await store.read(TIDIED_KEY)
-  if (read(tidiedSchema, reading.value)?.hour === hour) return
+  if (readStored(tidiedSchema, reading.value)?.hour === hour) return
   if (!(await store.setIfUnchanged(TIDIED_KEY, JSON.stringify({ hour }), reading.mark))) return
   // Every note filed under an hour this old was written a whole retention period ago or more.
   const latestDue = hourOf(now.getTime() - FORWARD_TAG_RETENTION_MS - MS_PER_HOUR)

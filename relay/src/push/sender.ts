@@ -1,7 +1,5 @@
 import type { PushToken, WakeOutcome, WakeService } from '@domain/index'
 
-export type { WakeOutcome } from '@domain/index'
-
 /**
  * Sends content-free wake-ups. A wake-up carries no name, place or location: it only asks
  * the phone to sync, and the phone works out anything worth showing from what it decrypts.

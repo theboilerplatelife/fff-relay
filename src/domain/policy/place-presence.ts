@@ -50,7 +50,7 @@ export function canJudge(position: Coordinates, place: PlaceArea): boolean {
 }
 
 /** Older than the relay is meant to keep a location, and so than this device should trust one. */
-function isExpired(recordedAt: string, now: Date): boolean {
+export function isExpired(recordedAt: string, now: Date): boolean {
   return Date.parse(recordedAt) < now.getTime() - LOCATION_RETENTION_HOURS * MS_PER_HOUR
 }
 
@@ -82,11 +82,18 @@ function narrowed(previous: MemberPresence, keep: (id: string) => boolean): Memb
   }
 }
 
-const shapeOf = ({ id, center, radiusMeters }: Geofence): PlaceShape => ({
+/** Which place, where it is and how big, and nothing else of it. */
+export const shapeOf = ({ id, center, radiusMeters }: PlaceArea & { id: string }): PlaceShape => ({
   id,
   center: { latitude: center.latitude, longitude: center.longitude },
   radiusMeters,
 })
+
+/** Whether two are in exactly the same place, and exactly as big. */
+export const sameArea = (a: PlaceArea, b: PlaceArea): boolean =>
+  a.radiusMeters === b.radiusMeters &&
+  a.center.latitude === b.center.latitude &&
+  a.center.longitude === b.center.longitude
 
 /**
  * The places the admin moved or resized since this device last judged anyone against them. A
@@ -99,12 +106,7 @@ function reshaped(
   return places
     .filter((place) => {
       const shape = shapes?.find((s) => s.id === place.id)
-      return (
-        shape !== undefined &&
-        (shape.radiusMeters !== place.radiusMeters ||
-          shape.center.latitude !== place.center.latitude ||
-          shape.center.longitude !== place.center.longitude)
-      )
+      return shape !== undefined && !sameArea(shape, place)
     })
     .map((place) => place.id)
 }

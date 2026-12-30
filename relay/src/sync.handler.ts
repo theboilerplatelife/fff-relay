@@ -14,7 +14,14 @@ import type {
 import { provenAmong } from './auth'
 import type { Caller } from './auth'
 import { fail } from './errors'
-import { loadOutbox, requireGroup, saveOutbox, stateOf } from './group.repository'
+import {
+  dropExpired,
+  loadOutbox,
+  requireGroup,
+  saveOutbox,
+  stateOf,
+  withoutExpired,
+} from './group.repository'
 import { noteGroupUsed } from './idle'
 import { wakeMembers } from './push.handler'
 import { withoutHeld } from './held-boxes'
@@ -28,13 +35,6 @@ const MS_PER_HOUR = 60 * 60 * 1000
 function expiryFor(kind: MessageKind, now: Date): string | null {
   if (kind !== 'location') return null
   return new Date(now.getTime() + LOCATION_RETENTION_HOURS * MS_PER_HOUR).toISOString()
-}
-
-function withoutExpired(outbox: Outbox, now: Date): Outbox {
-  const live = Object.entries(outbox).filter(
-    ([, entry]) => entry.expiresAt === null || Date.parse(entry.expiresAt) > now.getTime(),
-  )
-  return Object.fromEntries(live)
 }
 
 /**
@@ -146,15 +146,14 @@ export async function sync(
   // A member's route goes with their location: when their phone removes it, as on pausing, and
   // when it expires. No route is served without a live location (`exchangeTrails`) either way.
   await Promise.all(
-    loaded
-      .filter((entry) => entry.locationGone)
-      .map((entry) => deleteTrailRecord(context.store, groupId, entry.memberId)),
-  )
-
-  await Promise.all(
-    loaded
-      .filter((entry) => entry.changed)
-      .map((entry) => saveOutbox(context.store, groupId, entry.memberId, entry.outbox)),
+    loaded.map(async ({ memberId, outbox, changed, locationGone }) => {
+      if (memberId === callerId) {
+        if (locationGone) await deleteTrailRecord(context.store, groupId, memberId)
+        if (changed) await saveOutbox(context.store, groupId, memberId, outbox)
+      } else if (changed && (await dropExpired(context.store, groupId, memberId, now))) {
+        await deleteTrailRecord(context.store, groupId, memberId)
+      }
+    }),
   )
 
   // A new location is what can move someone into or out of a place, so the members it was

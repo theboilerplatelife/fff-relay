@@ -19,12 +19,6 @@ const MS_PER_HOUR = 60 * MS_PER_MINUTE
 const MS_PER_DAY = 24 * MS_PER_HOUR
 const E4 = 10_000
 
-/** The later of two times, either of which may be missing. */
-export function laterOf(a: string | undefined, b: string | undefined): string | undefined {
-  if (a === undefined || b === undefined) return a ?? b
-  return Date.parse(a) >= Date.parse(b) ? a : b
-}
-
 /**
  * A stop as a location message tells it (`sharedStopSchema`). One longer than `MAX_STOP_MINUTES`
  * is told as that long, ending when it did, and got to by its start.

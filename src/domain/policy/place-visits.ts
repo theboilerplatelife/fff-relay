@@ -1,14 +1,9 @@
-import {
-  MAX_CLOCK_SKEW_MS,
-  MAX_KEPT_VISITS,
-  VISIT_CONFIRM_MS,
-  VISIT_GAP_MS,
-  VISIT_RETENTION_DAYS,
-} from '../constants'
+import { MAX_KEPT_VISITS, VISIT_CONFIRM_MS, VISIT_GAP_MS, VISIT_RETENTION_DAYS } from '../constants'
 import type { Geofence } from '../schemas/geofence.schema'
 import type { Location } from '../schemas/location.schema'
 import type { PlaceVisit, VisitDating, VisitState, VisitTrack } from '../schemas/visit.schema'
-import { canJudge, isInside } from './place-presence'
+import { canJudge, isInside, sameArea, shapeOf } from './place-presence'
+import { newFixes } from './stops'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -67,20 +62,11 @@ export function gapDating(
  * phone has not yet been asked to watch the new one's edge.
  */
 function trackOf(place: Geofence, previous: VisitTrack | undefined): VisitTrack {
-  const { id, label, icon, center, radiusMeters } = place
-  const track: VisitTrack = {
-    id,
-    label,
-    ...(icon ? { icon } : {}),
-    center: { latitude: center.latitude, longitude: center.longitude },
-    radiusMeters,
-  }
-  const unchanged =
-    previous !== undefined &&
-    previous.radiusMeters === radiusMeters &&
-    previous.center.latitude === center.latitude &&
-    previous.center.longitude === center.longitude
-  if (!unchanged) return track
+  const { label, icon } = place
+  const { id, center, radiusMeters } = shapeOf(place)
+  // In the schema's order: a state is saved again when its JSON differs from what was read.
+  const track: VisitTrack = { id, label, ...(icon ? { icon } : {}), center, radiusMeters }
+  if (previous === undefined || !sameArea(previous, place)) return track
   const { inside, pending, seenAt, watchedFrom } = previous
   return {
     ...track,
@@ -89,13 +75,6 @@ function trackOf(place: Geofence, previous: VisitTrack | undefined): VisitTrack 
     ...(seenAt ? { seenAt } : {}),
     ...(watchedFrom ? { watchedFrom } : {}),
   }
-}
-
-/** One recorded after the last used, and not in the future: a phone's clock can be a little off. */
-function isNews(fix: Location, lastFixAt: string | undefined, now: Date): boolean {
-  const recordedAt = Date.parse(fix.recordedAt)
-  if (recordedAt > now.getTime() + MAX_CLOCK_SKEW_MS) return false
-  return lastFixAt === undefined || recordedAt > Date.parse(lastFixAt)
 }
 
 /**
@@ -134,9 +113,8 @@ function judge(
   return { track: { ...seen, inside }, visit }
 }
 
-/** One location judged against every place, if it is news. */
-function noteFix(state: VisitState, fix: Location, now: Date): VisitState {
-  if (!isNews(fix, state.lastFixAt, now)) return state
+/** One new location judged against every place. */
+function noteFix(state: VisitState, fix: Location): VisitState {
   const judged = state.places.map((track) => judge(track, fix, state.lastFixAt))
   const added = judged.flatMap(({ visit }) => (visit ? [visit] : []))
   return {
@@ -173,8 +151,7 @@ export function noteVisits(
             state.places.find((t) => t.id === place.id),
           ),
         )
-  const oldestFirst = [...fixes].sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt))
-  return oldestFirst.reduce((noted, fix) => noteFix(noted, fix, now), {
+  return newFixes(fixes, state.lastFixAt, now).reduce<VisitState>(noteFix, {
     ...state,
     places: tracks,
     visits: kept,

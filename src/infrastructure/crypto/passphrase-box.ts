@@ -12,8 +12,8 @@ import {
   parseJson,
 } from '@domain/index'
 import type { BackupFile } from '@domain/index'
-import type { RandomBytes } from './random-bytes'
 import { utf8 } from './verify'
+import type { RandomBytes } from './wake-seal'
 
 const KEY_BYTES = 32
 const SALT_BYTES = 16

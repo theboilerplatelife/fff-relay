@@ -18,17 +18,13 @@ import {
   countGroups,
   deleteGroupData,
   findGroup,
-  purgeOutboxes,
   requireGroup,
   saveGroup,
   stateOf,
 } from './group.repository'
 import type { GroupRecord } from './group.repository'
-import { purgePairKeys } from './pair-key.repository'
-import { purgePhotoRecords } from './photo.repository'
-import { purgePushRecords } from './push.repository'
-import { purgeTrailRecords } from './trail.repository'
 import { dayOf, removeIdleGroups } from './idle'
+import { purgeMembers } from './member-records'
 import type { RelayContext } from './relay'
 
 /**
@@ -163,14 +159,7 @@ export async function replaceRoster(
     const admission = openSigned(signed, admissionSchema, () => true)
     if (admission) current.add(admission.memberId)
   }
-  // Each clears records of its own kind, so all at once: someone is waiting, for an invite link
-  // or to see a change made.
-  const isCurrent = (memberId: string) => current.has(memberId)
-  await Promise.all(
-    [purgeOutboxes, purgePushRecords, purgePhotoRecords, purgePairKeys, purgeTrailRecords].map(
-      (purge) => purge(context.store, groupId, isCurrent),
-    ),
-  )
+  await purgeMembers(context.store, groupId, (memberId) => current.has(memberId))
   const tag = stateTag(roster.version, kept.admissions.length, next.charterVersion)
   return { have: tag, group: stateOf(kept) }
 }

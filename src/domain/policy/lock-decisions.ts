@@ -193,12 +193,11 @@ export function ownLocksHeard(
   // that nothing sets again.
   if (waiting) return null
   const deciders = lockDeciders(self.id, roles)
-  const senders = ledger.map(({ from, sentAt }) => ({ from, sentAt }))
   const heard = (kind: LockKind): LockHeard => {
     if (!isLockable(self.id, roles)) return { exempt: true }
     const decided = decisionAbout(self, ledger, roles, kind)
     const { locked, at } = decided?.decision ?? { locked: false, at: NEVER }
-    return { locked, asOf: at, from: decided?.from ?? roles.ownerId, deciders, senders }
+    return { locked, asOf: at, from: decided?.from ?? roles.ownerId, deciders }
   }
   return { visits: heard('visits'), pause: heard('pause') }
 }

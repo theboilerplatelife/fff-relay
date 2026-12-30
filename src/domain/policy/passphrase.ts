@@ -14,6 +14,5 @@ export function normalisePassphrase(text: string): string {
 
 /** Whether `text` has as many words as a backup's passphrase, counted as it will be used. */
 export function hasPassphraseWords(text: string): boolean {
-  const words = normalisePassphrase(text)
-  return words !== '' && words.split(' ').length === BACKUP_PASSPHRASE_WORDS
+  return normalisePassphrase(text).split(' ').length === BACKUP_PASSPHRASE_WORDS
 }

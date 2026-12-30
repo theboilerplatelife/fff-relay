@@ -91,14 +91,13 @@ export type SettingsHeard = z.infer<typeof settingsHeardSchema>
 
 /**
  * What the owner's latest settings say of locks: who may set them, who cannot be locked, and the
- * version of the owner's list of admins they were made under. Kept without that version, as no
- * build has, it reads as made under none, and is in force on no phone holding a list of admins.
+ * version of the owner's list of admins they were made under.
  */
 export const lockPowersSchema = z.object({
   sentAt: timestampSchema,
   lockHolders: z.array(memberIdSchema).max(MAX_GROUP_MEMBERS),
   lockExempt: z.array(memberIdSchema).max(MAX_GROUP_MEMBERS),
-  under: z.number().int().nonnegative().default(0),
+  under: z.number().int().nonnegative(),
 })
 export type LockPowers = z.infer<typeof lockPowersSchema>
 
@@ -228,4 +227,3 @@ export const photoMessageSchema = z.object({
   kind: z.literal('photo'),
   body: photoSchema,
 })
-export type PhotoMessage = z.infer<typeof photoMessageSchema>

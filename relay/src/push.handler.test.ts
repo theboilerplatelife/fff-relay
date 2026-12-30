@@ -1,10 +1,14 @@
-import type { PushToken } from '@domain/index'
-import type { PushSender, WakeOutcome } from './push/sender'
-import { createDevice, createGroupWith, createTestRelay, signRoster } from './testing/harness'
+import type { PushToken, SyncRequest } from '@domain/index'
+import type { WakeOutcome } from '@domain/index'
+import type { PushSender } from './push/sender'
+import {
+  createDevice,
+  createGroupWith,
+  createTestRelay,
+  signRoster,
+  KEY_ID,
+} from './testing/harness'
 import type { Device, TestRelay } from './testing/harness'
-
-/** The pair key every stand-in box here names. */
-const KEY_ID = 'k'.repeat(22)
 
 const APNS: PushToken = {
   service: 'expo',
@@ -45,21 +49,22 @@ let groupId: string
 const register = (device: Device, token: PushToken | null, group = groupId) =>
   test.raw(device, 'PUT', `/v2/groups/${group}/push`, JSON.stringify({ token }))
 
-const report = (from: Device, to: readonly Device[], kind = 'location' as const) =>
+const report = (
+  from: Device,
+  to: readonly Device[],
+  kind = 'location' as const,
+  extra: Pick<SyncRequest, 'reporting'> = {},
+) =>
   test.connect(from).sync(groupId, {
     have: null,
     put: [{ kind, boxes: to.map((d) => ({ to: d.id, keyId: KEY_ID, ciphertext: `for-${d.id}` })) }],
     drop: [],
+    ...extra,
   })
 
 /** The same, as the phone's background location task sends it: it says that it is a report. */
 const background = (from: Device, to: readonly Device[], kind = 'location' as const) =>
-  test.connect(from).sync(groupId, {
-    have: null,
-    put: [{ kind, boxes: to.map((d) => ({ to: d.id, keyId: KEY_ID, ciphertext: `for-${d.id}` })) }],
-    drop: [],
-    reporting: true,
-  })
+  report(from, to, kind, { reporting: true })
 
 beforeEach(async () => {
   push = fakeSender()
@@ -123,7 +128,7 @@ describe('relay → push tokens', () => {
   })
 
   it('a token sealed for the forwarder, on a relay that holds push access → refused', async () => {
-    const sealed = { service: 'forwarded', keyId: 'k'.repeat(22), sealed: 'A'.repeat(1547) }
+    const sealed = { service: 'forwarded', keyId: KEY_ID, sealed: 'A'.repeat(1547) }
     const response = await test.raw(
       bob,
       'PUT',

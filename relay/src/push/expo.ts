@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { parseJson } from '@domain/index'
-import type { ExpoPushToken } from '@domain/index'
-import type { HttpPost, WakeOutcome } from './sender'
+import type { ExpoPushToken, WakeOutcome } from '@domain/index'
+import type { HttpPost } from './sender'
 
 const SEND_URL = 'https://exp.host/--/api/v2/push/send'
 /** A wake-up that could not be delivered within this long is no longer worth delivering. */

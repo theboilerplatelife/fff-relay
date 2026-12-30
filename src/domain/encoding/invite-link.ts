@@ -57,15 +57,8 @@ function readFields(text: string): ReadonlyMap<string, string> | null {
 
 function inviteFrom(fields: ReadonlyMap<string, string> | null): Invite | null {
   if (!fields) return null
-  const parsed = inviteSchema.safeParse({
-    relayUrl: fields.get(FIELD.relayUrl),
-    groupId: fields.get(FIELD.groupId),
-    adminId: fields.get(FIELD.adminId),
-    inviteSeed: fields.get(FIELD.inviteSeed),
-    expiresAt: fields.get(FIELD.expiresAt),
-    charterVersion: fields.get(FIELD.charterVersion),
-    rosterVersion: fields.get(FIELD.rosterVersion),
-  })
+  const named = Object.entries(FIELD).map(([name, key]) => [name, fields.get(key)])
+  const parsed = inviteSchema.safeParse(Object.fromEntries(named))
   return parsed.success ? parsed.data : null
 }
 
